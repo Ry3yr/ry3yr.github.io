@@ -1,0 +1,1824 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Zip Password Quick-Checker</title>
+<style>
+  :root {
+    --bg: #11140f;
+    --panel: #171b14;
+    --line: #2a3023;
+    --text: #d9e4cf;
+    --dim: #7c8a71;
+    --accent: #9bd33c;
+    --bad: #d46a5a;
+    --warn: #d4b65a;
+    --mono: ui-monospace, SFMono-Regular, "JetBrains Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.5;
+    padding: 28px 32px 60px;
+  }
+  h1 {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.2px;
+    margin: 0 0 4px;
+    color: var(--accent);
+  }
+  p.sub { color: var(--dim); margin: 0 0 22px; max-width: 640px; }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 16px 18px;
+    margin-bottom: 18px;
+  }
+  label { display: block; color: var(--dim); margin-bottom: 6px; }
+  input[type=text], input[type=password], textarea {
+    width: 100%;
+    background: #0d0f0b;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 13px;
+    padding: 8px 10px;
+  }
+  textarea { height: 150px; resize: vertical; white-space: pre; }
+  .row { display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap; }
+  .row > div { flex: 1; min-width: 220px; }
+  .row.tight > div.base { flex: 2; }
+  button {
+    background: var(--accent);
+    color: #0d0f0b;
+    border: none;
+    border-radius: 4px;
+    font-family: var(--mono);
+    font-weight: 600;
+    font-size: 13px;
+    padding: 9px 16px;
+    cursor: pointer;
+  }
+  button:disabled { opacity: 0.5; cursor: default; }
+  button.secondary {
+    background: transparent;
+    color: var(--text);
+    border: 1px solid var(--line);
+  }
+  .toggle { color: var(--dim); font-size: 12px; cursor: pointer; user-select: none; }
+  table { width: 100%; border-collapse: collapse; margin-top: 4px; }
+  th {
+    text-align: left;
+    color: var(--dim);
+    font-weight: 500;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    border-bottom: 1px solid var(--line);
+    padding: 6px 8px;
+  }
+  td { padding: 7px 8px; border-bottom: 1px solid #1d2218; vertical-align: top; word-break: break-all; }
+  tr:last-child td { border-bottom: none; }
+  .status { font-weight: 600; white-space: nowrap; }
+  .status.pass { color: var(--accent); }
+  .status.fail { color: var(--bad); }
+  .status.warn { color: var(--warn); }
+  .status.pending { color: var(--dim); }
+  .status.pass.clickable { cursor: pointer; text-decoration: underline dotted; }
+  .status.pass.clickable:hover { text-decoration: underline solid; }
+  .name { color: var(--text); }
+  .meta { color: var(--dim); font-size: 12px; }
+  footer { color: var(--dim); font-size: 12px; margin-top: 24px; max-width: 700px; }
+  footer b { color: var(--text); }
+  .pw-row { margin-bottom: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .pw-row .pw-input { flex: 1 1 260px; min-width: 200px; }
+  .pw-row .pw-toggle { margin-left: 0; }
+  .pw-row .pw-remove { color: var(--bad); cursor: pointer; font-size: 12px; padding: 0 4px; }
+  .pw-row .pw-status { flex: 1 0 100%; margin-top: 4px; }
+  .pw-row .pw-badge {
+    font-size: 10px;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    padding: 1px 5px;
+    color: var(--dim);
+  }
+  .banner {
+    background: #2a1f10;
+    border: 1px solid #d4b65a;
+    color: #d4b65a;
+    padding: 10px 14px;
+    border-radius: 4px;
+    margin-bottom: 14px;
+    font-size: 12px;
+    line-height: 1.55;
+  }
+  .banner code {
+    background: #171b14;
+    padding: 1px 4px;
+    border-radius: 2px;
+    color: var(--text);
+  }
+  #dropZone {
+    border: 2px dashed var(--line);
+    border-radius: 6px;
+    padding: 22px 16px;
+    text-align: center;
+    color: var(--dim);
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+    position: relative;
+  }
+  #dropZone:hover { border-color: var(--accent); }
+  #dropZone.drag { border-color: var(--accent); background: #1c2117; color: var(--accent); }
+  #dropZone b { color: var(--accent); }
+  #fileInput { display: none; }
+  .local-file-list {
+    margin-top: 10px;
+    max-height: 200px;
+    overflow: auto;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: #0d0f0b;
+  }
+  .local-file-list .file-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 4px 8px;
+    border-bottom: 1px solid #1d2218;
+    font-size: 12px;
+  }
+  .local-file-list .file-row:last-child { border-bottom: none; }
+  .local-file-list .file-row .fname { color: var(--text); flex: 1; word-break: break-all; }
+  .local-file-list .file-row .fsize { color: var(--dim); margin-left: 10px; white-space: nowrap; }
+  .local-file-list .file-row .fremove { color: var(--bad); cursor: pointer; margin-left: 8px; padding: 0 4px; }
+  .hidden { display: none !important; }
+
+  /* ---- debug console ---- */
+  #dbg-wrap {
+    position: fixed; left: 0; right: 0; bottom: 0; height: 260px;
+    background: #0b0d09; color: #ddd;
+    font: 12px/1.4 var(--mono);
+    border-top: 1px solid #444; display: flex; flex-direction: column;
+    z-index: 2147483646;
+  }
+  #dbg-wrap.collapsed { height: 28px; }
+  #dbg-bar {
+    display: flex; align-items: center; gap: 8px; padding: 4px 8px;
+    background: #14170f; border-bottom: 1px solid #333; flex: 0 0 auto;
+  }
+  #dbg-bar button {
+    background: #23281c; color: #ddd; border: 1px solid #444; border-radius: 3px;
+    padding: 2px 8px; font: inherit; cursor: pointer;
+  }
+  #dbg-bar button:hover { background: #2e3524; }
+  #dbg-title { flex: 1 1 auto; color: #777; font-size: 11px; }
+  #dbg-out {
+    flex: 1 1 auto; overflow: auto; padding: 4px 8px; white-space: pre-wrap;
+    word-break: break-all;
+  }
+  #dbg-out .err  { color: #ff6b6b; }
+  #dbg-out .ok   { color: #7ee787; }
+  #dbg-out .warn { color: #ffcc66; }
+  #dbg-out .dim  { color: #777; }
+  #dbg-in-row {
+    display: flex; gap: 6px; padding: 4px 8px; background: #14170f;
+    border-top: 1px solid #333; flex: 0 0 auto;
+  }
+  #dbg-in {
+    flex: 1 1 auto; background: #070904; color: #ddd; border: 1px solid #444;
+    border-radius: 3px; padding: 3px 6px; font: inherit; outline: none;
+  }
+  #dbg-in:focus { border-color: #666; }
+  #dbg-hint { color: #666; flex: 0 0 auto; align-self: center; }
+
+  /* ---- preview overlay ---- */
+  #pv-overlay {
+    position: fixed; inset: 0; background: var(--bg);
+    z-index: 2147483647; display: flex; flex-direction: column;
+  }
+  #pv-overlay.hidden { display: none !important; }
+  #pv-header {
+    padding: 10px 16px; border-bottom: 1px solid var(--line);
+    display: flex; align-items: baseline; gap: 12px; flex: 0 0 auto;
+  }
+  #pv-header h2 { margin: 0; font-size: 14px; color: var(--accent); font-weight: 600; }
+  #pv-header .meta { color: var(--dim); font-size: 12px; }
+  #pv-header .spacer { flex: 1 1 auto; }
+  #pv-header button { padding: 4px 12px; font-size: 12px; }
+  #pv-main { flex: 1 1 auto; display: flex; min-height: 0; }
+  #pv-files {
+    flex: 0 0 300px; border-right: 1px solid var(--line);
+    overflow: auto; padding: 6px 0;
+  }
+  #pv-files .file {
+    padding: 5px 14px; cursor: pointer; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; border-left: 2px solid transparent;
+  }
+  #pv-files .file:hover { background: #1c2117; }
+  #pv-files .file.active { background: #1c2117; border-left-color: var(--accent); color: var(--accent); }
+  #pv-files .file .sz { color: var(--dim); font-size: 11px; margin-left: 6px; }
+  #pv-files .dir { padding: 4px 14px; color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px; margin-top: 6px; }
+  #pv-view { flex: 1 1 auto; overflow: auto; padding: 16px 20px; min-width: 0; }
+  #pv-view .empty { color: var(--dim); padding: 40px 0; text-align: center; }
+  #pv-view pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: 13px/1.55 var(--mono); color: var(--text); }
+  #pv-view img { max-width: 100%; height: auto; display: block; margin: 0 auto; }
+  #pv-view audio, #pv-view video { width: 100%; max-width: 900px; display: block; margin: 0 auto; }
+  #pv-view .toolbar {
+    display: flex; gap: 10px; align-items: center; margin-bottom: 10px;
+    padding-bottom: 8px; border-bottom: 1px solid var(--line);
+  }
+  #pv-view .toolbar .fname { color: var(--text); }
+  #pv-view .toolbar .fsize { color: var(--dim); font-size: 12px; }
+  #pv-view .toolbar a.dl {
+    margin-left: auto; color: var(--accent); text-decoration: none;
+    border: 1px solid var(--line); padding: 3px 10px; border-radius: 3px; font-size: 12px;
+  }
+  #pv-view .toolbar a.dl:hover { background: #1c2117; }
+  #pv-view .too-big { color: var(--warn); padding: 20px 0; }
+  #pv-view .err { color: var(--bad); padding: 20px 0; }
+</style>
+</head>
+<body>
+
+<h1>zip-password-tester</h1>
+<p class="sub">
+  Checks candidate passwords against every archive below by reading just the local file header
+  (via a Range request) and running the real verification math for either classic ZipCrypto or
+  WinZip AES-256 — no full download, no external library. Works against a remote folder of zips
+  <b>or</b> locally by drag-and-drop (or tap-to-pick on Android). For each archive, tries every
+  password in order until one matches. If no password is given, checks whether archives are
+  unencrypted. Click <b>MATCH</b> on a row to open an in-page preview of that archive's contents.
+</p>
+
+<div class="panel">
+  <div class="row">
+    <div class="base">
+      <label for="base">Base folder URL</label>
+      <input id="base" type="text" value="http://192.168.0.1/card/Writeup/0Diaric/" />
+    </div>
+  </div>
+  <div class="row" style="margin-top:12px;">
+    <div style="flex:1 0 100%;">
+      <label>Candidate passwords (tried in order for each archive)</label>
+      <div id="pwList"></div>
+    </div>
+  </div>
+  <div class="row" style="margin-top:8px; align-items:center;">
+    <div style="flex:0 0 auto;">
+      <button class="secondary" id="addPwBtn" type="button">+ Add password</button>
+    </div>
+    <div style="flex:0 0 auto;">
+      <button class="secondary" id="makeLinkBtn" type="button">Copy shareable link</button>
+    </div>
+    <div style="flex:0 0 auto;">
+      <button id="runBtn">Test all</button>
+    </div>
+  </div>
+</div>
+
+<div class="panel" id="remotePanel">
+  <div class="row" style="align-items:center; margin-bottom:10px;">
+    <div style="flex:0 0 auto;">
+      <button class="secondary" id="loadListBtn" type="button">Reload file list from server</button>
+    </div>
+    <div class="meta" id="loadStatus" style="flex:1;">Loading…</div>
+  </div>
+  <label for="list">Remote archives (one filename per line, relative to base folder — edit freely after loading)</label>
+  <textarea id="list" placeholder="Loading file list…"></textarea>
+</div>
+
+<div class="panel hidden" id="localPanel">
+  <div id="dropZone" tabindex="0" role="button">
+    <b>Drop zips here</b> — or <b>click / tap</b> to pick files from this device.
+    <div style="margin-top:6px; font-size:11px;">Accepts multiple <code>.zip</code> files. Works on Android (tap → allow file picking).</div>
+    <input id="fileInput" type="file" accept=".zip,application/zip" multiple />
+  </div>
+  <div class="local-file-list hidden" id="localFileList"></div>
+</div>
+
+<div class="panel">
+  <table id="resultsTable">
+    <thead>
+      <tr>
+        <th style="width: 32%">File</th>
+        <th style="width: 16%">Encryption</th>
+        <th style="width: 14%">Result</th>
+        <th>Detail</th>
+      </tr>
+    </thead>
+    <tbody id="resultsBody"></tbody>
+  </table>
+</div>
+
+<footer>
+  <b>How the check works:</b> WinZip AES-256 runs PBKDF2-HMAC-SHA1 over the password and the
+  file's stored salt and compares against the 2-byte password-verification value baked into the
+  AE-2 format — an exact check with no meaningful false-positive rate, and one that never touches
+  the archive's CRC32 field at all. Classic ZipCrypto instead decrypts the <i>entire</i> encrypted
+  payload and tries to actually decompress it with <code>DecompressionStream('deflate-raw')</code>:
+  the right password decompresses cleanly, the wrong one produces garbage that fails to inflate.
+  This deliberately avoids the traditional "compare decrypted header byte to the file's CRC32"
+  quick check — some archive writers (FX File Explorer among them, apparently) write unreliable
+  CRCs, which makes that classic check reject even the correct password. Each archive's encryption
+  type is detected automatically, and every zip is read via its <b>central directory</b> — the
+  authoritative index at the end of the file — rather than by walking local headers one by one, so
+  it finds the real size/offset of the first actually-encrypted entry even when directory
+  placeholders or unencrypted files come first.
+</footer>
+
+<!-- preview overlay -->
+<div id="pv-overlay" class="hidden">
+  <div id="pv-header">
+    <h2 id="pv-archive-name">archive</h2>
+    <span class="meta" id="pv-archive-meta"></span>
+    <span class="spacer"></span>
+    <span id="pv-status"></span>
+    <button class="secondary" id="pv-close" type="button">close</button>
+  </div>
+  <div id="pv-main">
+    <div id="pv-files"></div>
+    <div id="pv-view"><div class="empty">Select a file on the left.</div></div>
+  </div>
+</div>
+
+<!-- debug console -->
+<div id="dbg-wrap" class="collapsed">
+  <div id="dbg-bar">
+    <button id="dbg-toggle" type="button">expand</button>
+    <button id="dbg-clear" type="button">clear</button>
+    <button id="dbg-copy" type="button">copy all</button>
+    <span id="dbg-title">debug console — paste logs from both tabs to compare</span>
+  </div>
+  <div id="dbg-out"></div>
+  <div id="dbg-in-row">
+    <span id="dbg-hint">›</span>
+    <input id="dbg-in" placeholder='try: help | fetch "2026-12-02-dating market bs.zip" | env | sw | clear'>
+  </div>
+</div>
+
+<script>
+// ===================== debug console (first, so it's ready before any fetch) =====================
+const DBG = (() => {
+  const wrap = document.getElementById("dbg-wrap");
+  const out  = document.getElementById("dbg-out");
+  const inp  = document.getElementById("dbg-in");
+  const tgl  = document.getElementById("dbg-toggle");
+
+  function log(msg, cls) {
+    const line = document.createElement("div");
+    if (cls) line.className = cls;
+    line.textContent = msg;
+    out.appendChild(line);
+    out.scrollTop = out.scrollHeight;
+  }
+  function hex(bytes, n) {
+    const len = Math.min(n || 16, bytes.length);
+    let s = "";
+    for (let i = 0; i < len; i++) s += bytes[i].toString(16).padStart(2, "0") + " ";
+    return s.trim();
+  }
+  function magic(firstHex) {
+    if (firstHex.startsWith("50 4b 03 04")) return "PK\\x03\\x04 (valid ZIP local header)";
+    if (firstHex.startsWith("50 4b 05 06")) return "PK\\x05\\x06 (EOCD — empty/partial zip)";
+    if (firstHex.startsWith("1f 8b"))       return "gzip stream";
+    if (firstHex.startsWith("3c 21 44 4f")) return "<!DO (HTML page)";
+    if (firstHex.startsWith("7b"))          return "{ (JSON)";
+    if (firstHex === "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00") return "all zeros (poisoned cache?)";
+    return "unknown";
+  }
+
+  function onRange(info) {
+    const h = hex(info.firstBytes, 16);
+    const pk = h.startsWith("50 4b 03 04");
+    log(`[range] ${info.status} ${info.rangeHeader} ct=${info.contentType || "-"} ce=${info.contentEncoding || "-"} cl=${info.contentLength || "-"} bytes=${info.byteLength}`, pk ? "ok" : "err");
+    log(`        url: ${info.url}`, "dim");
+    log(`        first16: ${h}  ${pk ? "" : "  ← " + magic(h)}`, pk ? "ok" : "err");
+  }
+
+  async function doEnv() {
+    log("> env", "dim");
+    log(`  location: ${location.href}`);
+    log(`  ua: ${navigator.userAgent}`);
+    log(`  cookies: ${document.cookie || "(none)"}`);
+    const c = navigator.serviceWorker && navigator.serviceWorker.controller;
+    log(`  sw controller: ${c ? c.scriptURL : "(none)"}`);
+    if (navigator.serviceWorker) {
+      try {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        log(`  sw registrations: ${regs.length ? regs.map(r => r.scope).join(", ") : "(none)"}`);
+      } catch (e) {
+        log(`  sw registrations: error ${e.message}`, "warn");
+      }
+    } else {
+      log("  sw registrations: (no serviceWorker support)");
+    }
+    log(`  protocol: ${location.protocol}  origin: ${location.origin}`);
+    log(`  secureContext: ${window.isSecureContext}`);
+  }
+
+  async function doSW() {
+    log("> sw", "dim");
+    if (!navigator.serviceWorker) { log("  no serviceWorker support", "warn"); return; }
+    const regs = await navigator.serviceWorker.getRegistrations();
+    if (!regs.length) { log("  (no registrations)", "dim"); return; }
+    for (const r of regs) {
+      log(`  scope: ${r.scope}`);
+      log(`    active:     ${r.active     ? r.active.scriptURL     : "-"}`);
+      log(`    installing: ${r.installing ? r.installing.scriptURL : "-"}`);
+      log(`    waiting:    ${r.waiting    ? r.waiting.scriptURL    : "-"}`);
+    }
+    const c = navigator.serviceWorker.controller;
+    log(`  controller: ${c ? c.scriptURL : "(none)"}`);
+    if (confirm("Unregister all service workers for this origin?")) {
+      for (const r of regs) await r.unregister();
+      log("  unregistered all. reload and retry.", "ok");
+    }
+  }
+
+  async function doFetch(arg) {
+    let u = arg.trim().replace(/^["']|["']$/g, "");
+    if (!/^https?:|^\//.test(u)) u = new URL(u, location.href).href;
+    log(`> fetch ${u}`, "dim");
+    try {
+      const r = await fetch(u, { cache: "no-store", headers: { Range: "bytes=0-63" } });
+      const b = new Uint8Array(await r.arrayBuffer());
+      const h = hex(b, 32);
+      log(`  status=${r.status} ct=${r.headers.get("content-type")} ce=${r.headers.get("content-encoding")} cl=${r.headers.get("content-length")} bytes=${b.length}`, r.ok ? "ok" : "err");
+      log(`  first32: ${h}`, h.startsWith("50 4b 03 04") ? "ok" : "err");
+      log(`  magic:   ${magic(h)}`, "warn");
+    } catch (e) {
+      log(`  THREW: ${e.message}`, "err");
+    }
+  }
+
+  function help() {
+    log("commands:", "dim");
+    log("  help                      this", "dim");
+    log("  fetch \"<url>\"             Range-fetch bytes 0-63, hex-dump first 32", "dim");
+    log("  env                       location, UA, cookies, SW controller/registrations", "dim");
+    log("  sw                        list SW registrations; offer to unregister all", "dim");
+    log("  clear                     clear output", "dim");
+    log("  copy                      copy all output to clipboard", "dim");
+  }
+
+  async function copyAll() {
+    const text = out.innerText;
+    try {
+      await navigator.clipboard.writeText(text);
+      log(`copied ${text.length} chars to clipboard`, "ok");
+    } catch (e) {
+      const ta = document.createElement("textarea");
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      document.execCommand("copy"); ta.remove();
+      log("copied (fallback)", "ok");
+    }
+  }
+
+  async function run(cmd) {
+    const c = cmd.trim();
+    if (!c) return;
+    log(`$ ${c}`, "dim");
+    if (c === "help") return help();
+    if (c === "clear") { out.innerHTML = ""; return; }
+    if (c === "copy") return copyAll();
+    if (c === "env") return doEnv();
+    if (c === "sw") return doSW();
+    const m = c.match(/^fetch\s+(.+)$/i);
+    if (m) return doFetch(m[1]);
+    log(`unknown command: ${c}  (try: help)`, "warn");
+  }
+
+  inp.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { run(inp.value); inp.value = ""; }
+  });
+  tgl.addEventListener("click", () => {
+    wrap.classList.toggle("collapsed");
+    tgl.textContent = wrap.classList.contains("collapsed") ? "expand" : "collapse";
+  });
+  document.getElementById("dbg-clear").addEventListener("click", () => out.innerHTML = "");
+  document.getElementById("dbg-copy").addEventListener("click", copyAll);
+
+  return { log, onRange };
+})();
+
+// ===================== main app =====================
+const listEl = document.getElementById("list");
+const baseEl = document.getElementById("base");
+const runBtn = document.getElementById("runBtn");
+const loadListBtn = document.getElementById("loadListBtn");
+const loadStatus = document.getElementById("loadStatus");
+const resultsBody = document.getElementById("resultsBody");
+const pwList = document.getElementById("pwList");
+const addPwBtn = document.getElementById("addPwBtn");
+const makeLinkBtn = document.getElementById("makeLinkBtn");
+const remotePanel = document.getElementById("remotePanel");
+const localPanel = document.getElementById("localPanel");
+const dropZone = document.getElementById("dropZone");
+const fileInput = document.getElementById("fileInput");
+const localFileList = document.getElementById("localFileList");
+
+const localFiles = new Map();
+let offlineMode = false;
+
+function showLocalMode(reason) {
+  offlineMode = true;
+  remotePanel.classList.add("hidden");
+  localPanel.classList.remove("hidden");
+  if (reason) loadStatus.textContent = reason;
+}
+
+function formatSize(n) {
+  if (n < 1024) return n + " B";
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " KB";
+  return (n / (1024 * 1024)).toFixed(2) + " MB";
+}
+
+function renderLocalFileList() {
+  if (localFiles.size === 0) {
+    localFileList.classList.add("hidden");
+    localFileList.innerHTML = "";
+    return;
+  }
+  localFileList.classList.remove("hidden");
+  localFileList.innerHTML = "";
+  for (const [name, file] of localFiles) {
+    const row = document.createElement("div");
+    row.className = "file-row";
+    row.innerHTML = `
+      <span class="fname">${name}</span>
+      <span class="fsize">${formatSize(file.size)}</span>
+      <span class="fremove" title="Remove">✕</span>
+    `;
+    row.querySelector(".fremove").addEventListener("click", (e) => {
+      e.stopPropagation();
+      localFiles.delete(name);
+      renderLocalFileList();
+    });
+    localFileList.appendChild(row);
+  }
+}
+
+function addLocalFiles(fileArr) {
+  for (const f of fileArr) localFiles.set(f.name, f);
+  renderLocalFileList();
+}
+
+dropZone.addEventListener("click", () => fileInput.click());
+dropZone.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInput.click(); }
+});
+fileInput.addEventListener("change", () => {
+  if (fileInput.files && fileInput.files.length > 0) {
+    addLocalFiles(Array.from(fileInput.files));
+    fileInput.value = "";
+  }
+});
+["dragenter", "dragover"].forEach((ev) => {
+  dropZone.addEventListener(ev, (e) => {
+    e.preventDefault(); e.stopPropagation(); dropZone.classList.add("drag");
+  });
+});
+["dragleave", "dragend", "drop"].forEach((ev) => {
+  dropZone.addEventListener(ev, (e) => {
+    e.preventDefault(); e.stopPropagation(); dropZone.classList.remove("drag");
+  });
+});
+dropZone.addEventListener("drop", (e) => {
+  const dt = e.dataTransfer;
+  if (!dt) return;
+  let files = [];
+  if (dt.items && dt.items.length) {
+    for (const it of dt.items) {
+      if (it.kind === "file") { const f = it.getAsFile(); if (f) files.push(f); }
+    }
+  } else if (dt.files) files = Array.from(dt.files);
+  if (files.length > 0) addLocalFiles(files);
+});
+document.addEventListener("dragover", (e) => { if (offlineMode) e.preventDefault(); });
+document.addEventListener("drop", (e) => {
+  if (!offlineMode) return;
+  e.preventDefault();
+  const dt = e.dataTransfer;
+  if (!dt) return;
+  let files = [];
+  if (dt.items && dt.items.length) {
+    for (const it of dt.items) {
+      if (it.kind === "file") { const f = it.getAsFile(); if (f) files.push(f); }
+    }
+  } else if (dt.files) files = Array.from(dt.files);
+  if (files.length > 0) addLocalFiles(files);
+});
+
+// ---------- Base64 helpers ----------
+function bytesToB64(bytes) {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+function b64ToBytes(b64) {
+  const norm = b64.replace(/-/g, "+").replace(/_/g, "/").replace(/\s+/g, "");
+  const pad = norm.length % 4 === 0 ? "" : "=".repeat(4 - (norm.length % 4));
+  const bin = atob(norm + pad);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+function looksLikeBase64(s) {
+  if (!s || s.length < 4) return false;
+  if (!/^[A-Za-z0-9+/_\-]+={0,2}$/.test(s)) return false;
+  const norm = s.replace(/-/g, "+").replace(/_/g, "/");
+  const pad = norm.length % 4 === 0 ? "" : "=".repeat(4 - (norm.length % 4));
+  try { atob(norm + pad); return true; } catch { return false; }
+}
+function tryDecodePrintableB64(s) {
+  try {
+    const bytes = b64ToBytes(s);
+    if (bytes.length === 0) return null;
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    if (/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(text)) return null;
+    return text;
+  } catch { return null; }
+}
+function resolvePasswordValue(raw) {
+  if (raw == null) return null;
+  if (raw.startsWith("b64:")) {
+    const rest = raw.slice(4);
+    try { return new TextDecoder("utf-8").decode(b64ToBytes(rest)); }
+    catch (e) { console.warn("pass value had b64: prefix but wasn't valid Base64:", rest, e); return rest; }
+  }
+  if (raw.startsWith("raw:")) return raw.slice(4);
+  if (raw.length >= 8 && looksLikeBase64(raw)) {
+    const decoded = tryDecodePrintableB64(raw);
+    if (decoded !== null && decoded.length >= 3) return decoded;
+  }
+  return raw;
+}
+
+// ---------- Password rows ----------
+function makePasswordRow(value) {
+  const row = document.createElement("div");
+  row.className = "pw-row";
+  row.innerHTML = `
+    <input type="password" class="pw-input" placeholder="Password" autocomplete="off" value="" />
+    <span class="toggle pw-toggle">(show)</span>
+    <span class="pw-badge" title="Byte count"></span>
+    <span class="pw-remove" title="Remove">✕</span>
+    <div class="pw-status meta"></div>
+  `;
+  const input = row.querySelector(".pw-input");
+  input.value = value || "";
+  const badge = row.querySelector(".pw-badge");
+  const toggle = row.querySelector(".pw-toggle");
+  toggle.addEventListener("click", () => {
+    const show = input.type === "password";
+    input.type = show ? "text" : "password";
+    toggle.textContent = show ? "(hide)" : "(show)";
+  });
+  const remove = row.querySelector(".pw-remove");
+  remove.addEventListener("click", () => {
+    if (pwList.querySelectorAll(".pw-row").length > 1) row.remove();
+    else input.value = "";
+  });
+  const statusEl = row.querySelector(".pw-status");
+  const refresh = () => {
+    updatePasswordDiagnostics(input, statusEl);
+    const b = new TextEncoder().encode(input.value).length;
+    badge.textContent = input.value ? `${b} B` : "";
+  };
+  input.addEventListener("input", refresh);
+  refresh();
+  return row;
+}
+
+function getNonEmptyPasswords() {
+  return Array.from(pwList.querySelectorAll(".pw-input"))
+    .map((el) => el.value)
+    .filter((v) => v !== "");
+}
+
+addPwBtn.addEventListener("click", () => {
+  const row = makePasswordRow("");
+  pwList.appendChild(row);
+  row.querySelector(".pw-input").focus();
+});
+
+makeLinkBtn.addEventListener("click", () => {
+  const pws = getNonEmptyPasswords();
+  if (pws.length === 0) { alert("Add at least one password first."); return; }
+  const baseUrl = baseEl.value.trim().split("#")[0];
+  const params = pws.map((pw, i) => `pass${i + 1}=${encodeURIComponent(pw)}`).join("&");
+  const link = `${baseUrl}${baseUrl.includes("?") ? "&" : "?"}${params}`;
+  const done = () => alert("Copied:\n\n" + link + "\n\n(Use this URL in a browser to auto-fill and auto-run.)");
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(link).then(done, () => prompt("Copy this link:", link));
+  } else prompt("Copy this link:", link);
+});
+
+function updatePasswordDiagnostics(inputEl, statusEl) {
+  const pw = inputEl.value;
+  if (!pw) { statusEl.textContent = ""; return; }
+  const bytes = new TextEncoder().encode(pw);
+  const hexStr = Array.from(bytes).map((b) => b.toString(16).padStart(2, "0")).join(" ");
+  const warnings = [];
+  if (/^\s|\s$/.test(pw)) warnings.push("leading/trailing whitespace");
+  if (/[\u2018\u2019\u201c\u201d]/.test(pw)) warnings.push("smart/curly quotes");
+  if (/[\u200b\u200c\u200d\ufeff]/.test(pw)) warnings.push("invisible zero-width character(s)");
+  if (/\u00a0/.test(pw)) warnings.push("non-breaking space");
+  let html = `${pw.length} char(s), ${bytes.length} UTF-8 byte(s)`;
+  if (warnings.length) html += ` — <span style="color:var(--warn)">⚠ ${warnings.join(", ")}</span>`;
+  html += `<br><span style="opacity:0.65">${hexStr}</span>`;
+  statusEl.innerHTML = html;
+}
+
+// ---------- File list loading ----------
+async function loadFileListFromServer() {
+  const baseUrl = baseEl.value.trim();
+  if (!baseUrl) { loadStatus.textContent = "Enter a base folder URL first."; return false; }
+  loadListBtn.disabled = true;
+  loadStatus.textContent = "Loading…";
+  try {
+    const resp = await fetch(baseUrl);
+    if (!resp.ok) throw new Error("HTTP " + resp.status);
+    const html = await resp.text();
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const names = [];
+    doc.querySelectorAll("a[href]").forEach((a) => {
+      const href = a.getAttribute("href") || "";
+      if (!href || href.startsWith("?") || href.startsWith("#") || href.startsWith("http://") || href.startsWith("https://")) return;
+      if (href === "../" || href === "./" || href.endsWith("/")) return;
+      if (/parent directory/i.test(a.textContent || "")) return;
+      let decoded;
+      try { decoded = decodeURIComponent(href); } catch { decoded = href; }
+      if (!names.includes(decoded)) names.push(decoded);
+    });
+    if (names.length === 0) throw new Error("No file links found — is this really a directory-listing page?");
+    listEl.value = names.join("\n");
+    loadStatus.textContent = `Loaded ${names.length} file(s) from the server just now.`;
+    return true;
+  } catch (e) {
+    loadStatus.textContent = "Couldn't load the listing: " + e.message;
+    return false;
+  } finally {
+    loadListBtn.disabled = false;
+  }
+}
+loadListBtn.addEventListener("click", loadFileListFromServer);
+
+// ---------- CRC32 ----------
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? (0xedb88320 ^ (c >>> 1)) : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+function crc32Update(crc, byte) {
+  return (CRC_TABLE[(crc ^ byte) & 0xff] ^ (crc >>> 8)) >>> 0;
+}
+
+// ---------- SHA-1 / HMAC / PBKDF2 ----------
+function concatBytes() {
+  const arrs = Array.prototype.slice.call(arguments);
+  const len = arrs.reduce((n, a) => n + a.length, 0);
+  const out = new Uint8Array(len);
+  let o = 0;
+  for (const a of arrs) { out.set(a, o); o += a.length; }
+  return out;
+}
+function sha1(message) {
+  const ml = message.length;
+  const totalLen = (((ml + 9 + 63) >> 6) << 6);
+  const padded = new Uint8Array(totalLen);
+  padded.set(message);
+  padded[ml] = 0x80;
+  const dv = new DataView(padded.buffer);
+  const bitLenHi = Math.floor(ml / 0x20000000);
+  const bitLenLo = (ml << 3) >>> 0;
+  dv.setUint32(totalLen - 8, bitLenHi, false);
+  dv.setUint32(totalLen - 4, bitLenLo, false);
+
+  let h0 = 0x67452301, h1 = 0xEFCDAB89, h2 = 0x98BADCFE, h3 = 0x10325476, h4 = 0xC3D2E1F0;
+  const w = new Uint32Array(80);
+  for (let chunk = 0; chunk < totalLen; chunk += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(chunk + i * 4, false);
+    for (let i = 16; i < 80; i++) {
+      const v = w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16];
+      w[i] = ((v << 1) | (v >>> 31)) >>> 0;
+    }
+    let a = h0, b = h1, c = h2, d = h3, e = h4;
+    for (let i = 0; i < 80; i++) {
+      let f, k;
+      if (i < 20) { f = (b & c) | (~b & d); k = 0x5A827999; }
+      else if (i < 40) { f = b ^ c ^ d; k = 0x6ED9EBA1; }
+      else if (i < 60) { f = (b & c) | (b & d) | (c & d); k = 0x8F1BBCDC; }
+      else { f = b ^ c ^ d; k = 0xCA62C1D6; }
+      const temp = (((a << 5) | (a >>> 27)) + f + e + k + w[i]) >>> 0;
+      e = d; d = c; c = ((b << 30) | (b >>> 2)) >>> 0; b = a; a = temp;
+    }
+    h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0; h4 = (h4 + e) >>> 0;
+  }
+  const out = new Uint8Array(20);
+  const outDv = new DataView(out.buffer);
+  outDv.setUint32(0, h0, false); outDv.setUint32(4, h1, false);
+  outDv.setUint32(8, h2, false); outDv.setUint32(12, h3, false); outDv.setUint32(16, h4, false);
+  return out;
+}
+function hmacSha1(key, message) {
+  const blockSize = 64;
+  let k = key;
+  if (k.length > blockSize) k = sha1(k);
+  const keyPadded = new Uint8Array(blockSize);
+  keyPadded.set(k);
+  const oKeyPad = new Uint8Array(blockSize);
+  const iKeyPad = new Uint8Array(blockSize);
+  for (let i = 0; i < blockSize; i++) {
+    oKeyPad[i] = keyPadded[i] ^ 0x5c;
+    iKeyPad[i] = keyPadded[i] ^ 0x36;
+  }
+  const inner = sha1(concatBytes(iKeyPad, message));
+  return sha1(concatBytes(oKeyPad, inner));
+}
+function pbkdf2Sha1(password, salt, iterations, dkLen) {
+  const hLen = 20;
+  const numBlocks = Math.ceil(dkLen / hLen);
+  const dk = new Uint8Array(numBlocks * hLen);
+  for (let i = 1; i <= numBlocks; i++) {
+    const intBlock = new Uint8Array(4);
+    new DataView(intBlock.buffer).setUint32(0, i, false);
+    let u = hmacSha1(password, concatBytes(salt, intBlock));
+    const t = u.slice();
+    for (let j = 1; j < iterations; j++) {
+      u = hmacSha1(password, u);
+      for (let k2 = 0; k2 < hLen; k2++) t[k2] ^= u[k2];
+    }
+    dk.set(t, (i - 1) * hLen);
+  }
+  return dk.slice(0, dkLen);
+}
+async function deriveBitsPBKDF2SHA1(passwordBytes, salt, iterations, dkLenBytes) {
+  if (window.isSecureContext && window.crypto && window.crypto.subtle) {
+    const keyMaterial = await crypto.subtle.importKey("raw", passwordBytes, { name: "PBKDF2" }, false, ["deriveBits"]);
+    const derived = await crypto.subtle.deriveBits(
+      { name: "PBKDF2", salt, iterations, hash: "SHA-1" },
+      keyMaterial,
+      dkLenBytes * 8
+    );
+    return new Uint8Array(derived);
+  }
+  return pbkdf2Sha1(passwordBytes, salt, iterations, dkLenBytes);
+}
+
+// ---------- ZipCrypto ----------
+function zipCryptoKeys(passwordBytes) {
+  let key0 = 0x12345678, key1 = 0x23456789, key2 = 0x34567890;
+  function update(b) {
+    key0 = crc32Update(key0, b);
+    key1 = (key1 + (key0 & 0xff)) >>> 0;
+    key1 = (Math.imul(key1, 134775813) + 1) >>> 0;
+    key2 = crc32Update(key2, key1 >>> 24);
+  }
+  for (const b of passwordBytes) update(b);
+  return { key0: () => key0, key1: () => key1, key2: () => key2, update };
+}
+function zipCryptoDecryptAll(encBytes, passwordBytes) {
+  const k = zipCryptoKeys(passwordBytes);
+  const out = new Uint8Array(encBytes.length);
+  for (let i = 0; i < encBytes.length; i++) {
+    const temp = (k.key2() | 2) & 0xffff;
+    const decryptByte = ((Math.imul(temp, temp ^ 1) >>> 8) & 0xff);
+    const plain = encBytes[i] ^ decryptByte;
+    out[i] = plain;
+    k.update(plain);
+  }
+  return out;
+}
+
+async function inflateRaw(bytes) {
+  if (typeof DecompressionStream === "undefined") return { supported: false };
+  try {
+    const ds = new DecompressionStream("deflate-raw");
+    const stream = new Blob([bytes]).stream().pipeThrough(ds);
+    const out = await new Response(stream).arrayBuffer();
+    return { supported: true, success: true, data: new Uint8Array(out) };
+  } catch (e) {
+    return { supported: true, success: false, error: e.message };
+  }
+}
+
+// ---------- ZIP structure ----------
+const AES_STRENGTH = { 1: { keyLen: 16, saltLen: 8 }, 2: { keyLen: 24, saltLen: 12 }, 3: { keyLen: 32, saltLen: 16 } };
+const EOCD_SIG = 0x06054b50;
+const CD_SIG = 0x02014b50;
+const LFH_SIG = 0x04034b50;
+
+// Unified source. Range fetches use cache: "no-store" so a poisoned HTTP-cache
+// entry can never shadow the real bytes (this was the normal-vs-private-tab bug).
+function httpSource(url) {
+  async function fetchRange(rangeHeader) {
+    let resp;
+    try {
+      resp = await fetch(url, { cache: "no-store", headers: { Range: rangeHeader } });
+    } catch (e) {
+      throw new Error("Network error: " + e.message);
+    }
+    if (!resp.ok && resp.status !== 206) throw new Error("HTTP " + resp.status);
+    const buf = await resp.arrayBuffer();
+    DBG.onRange({
+      url,
+      rangeHeader,
+      status: resp.status,
+      contentType: resp.headers.get("content-type"),
+      contentEncoding: resp.headers.get("content-encoding"),
+      contentLength: resp.headers.get("content-length"),
+      byteLength: buf.byteLength,
+      firstBytes: new Uint8Array(buf.slice(0, 16)),
+    });
+    return buf;
+  }
+  return {
+    fetchTail: (maxBytes) => fetchRange(`bytes=-${maxBytes}`),
+    fetchAbsolute: (start, length) => fetchRange(`bytes=${start}-${start + length - 1}`),
+  };
+}
+
+function fileSource(file) {
+  async function readSlice(start, end) {
+    const slice = file.slice(start, end);
+    return await slice.arrayBuffer();
+  }
+  return {
+    fetchTail: async (maxBytes) => {
+      const start = Math.max(0, file.size - maxBytes);
+      return await readSlice(start, file.size);
+    },
+    fetchAbsolute: async (start, length) => {
+      return await readSlice(start, start + length);
+    },
+  };
+}
+
+function findEOCD(tailBuf) {
+  const dv = new DataView(tailBuf);
+  for (let i = tailBuf.byteLength - 22; i >= 0; i--) {
+    if (dv.getUint32(i, true) === EOCD_SIG) return i;
+  }
+  return -1;
+}
+
+async function getCentralDirectoryEntries(source) {
+  const tail = await source.fetchTail(65557);
+  const eocdOffset = findEOCD(tail);
+  if (eocdOffset === -1) {
+    throw new Error("Could not locate the End Of Central Directory record (not a standard single-part zip, or the server ignored the Range request).");
+  }
+  const dv = new DataView(tail);
+  const cdSize = dv.getUint32(eocdOffset + 12, true);
+  const cdOffset = dv.getUint32(eocdOffset + 16, true);
+
+  const cdBuf = await source.fetchAbsolute(cdOffset, cdSize);
+  const cdv = new DataView(cdBuf);
+  const entries = [];
+  let p = 0;
+  while (p + 46 <= cdBuf.byteLength && cdv.getUint32(p, true) === CD_SIG) {
+    const flags = cdv.getUint16(p + 8, true);
+    const method = cdv.getUint16(p + 10, true);
+    const crc32 = cdv.getUint32(p + 16, true);
+    const compSize = cdv.getUint32(p + 20, true);
+    const nameLen = cdv.getUint16(p + 28, true);
+    const extraLen = cdv.getUint16(p + 30, true);
+    const commentLen = cdv.getUint16(p + 32, true);
+    const localHeaderOffset = cdv.getUint32(p + 42, true);
+    const nameStart = p + 46;
+    const name = new TextDecoder().decode(new Uint8Array(cdBuf, nameStart, nameLen));
+    entries.push({
+      name, method, crc32, compSize, localHeaderOffset,
+      encrypted: (flags & 0x1) !== 0,
+      usesDescriptor: (flags & 0x8) !== 0,
+      isDirectory: name.endsWith("/"),
+    });
+    p = nameStart + nameLen + extraLen + commentLen;
+  }
+  if (entries.length === 0) throw new Error("Central directory contained no readable entries.");
+  return entries;
+}
+
+function pickTargetEntry(entries) {
+  return entries.find((e) => !e.isDirectory && e.encrypted) || entries.find((e) => !e.isDirectory) || null;
+}
+
+async function readLocalEntryData(source, cdEntry) {
+  let size = 4096;
+  const maxSize = 64 * 1024 * 1024;
+  for (;;) {
+    const buf = await source.fetchAbsolute(cdEntry.localHeaderOffset, size);
+    if (buf.byteLength < 30) {
+      if (size >= maxSize) throw new Error("Could not read local header.");
+      size = Math.min(size * 4, maxSize);
+      continue;
+    }
+    const dv = new DataView(buf);
+    if (dv.getUint32(0, true) !== LFH_SIG) {
+      const sample = Array.from(new Uint8Array(buf, 0, Math.min(16, buf.byteLength)))
+        .map(b => b.toString(16).padStart(2, "0")).join(" ");
+      const zeroed = sample === "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00";
+      throw new Error(
+        `Local header signature mismatch at offset ${cdEntry.localHeaderOffset} for "${cdEntry.name}"` +
+        (zeroed ? " — response body was 16 zero bytes; likely a stale/poisoned cache entry for this Range" : "") +
+        `. First 16 bytes: ${sample}`
+      );
+    }
+    const localModTime = dv.getUint16(10, true);
+    const nameLen = dv.getUint16(26, true);
+    const extraLen = dv.getUint16(28, true);
+    const extraStart = 30 + nameLen;
+    const dataStart = extraStart + extraLen;
+    if (dataStart > buf.byteLength) {
+      if (size >= maxSize) throw new Error("Local header + extra fields exceed scan cap.");
+      size = Math.min(size * 4, maxSize);
+      continue;
+    }
+
+    let aes = null;
+    if (cdEntry.method === 99 && extraLen > 0) {
+      let p = extraStart;
+      const extraEnd = Math.min(extraStart + extraLen, buf.byteLength);
+      while (p + 4 <= extraEnd) {
+        const id = dv.getUint16(p, true);
+        const esize = dv.getUint16(p + 2, true);
+        if (id === 0x9901 && p + 11 <= buf.byteLength) {
+          aes = { strength: dv.getUint8(p + 8), actualMethod: dv.getUint16(p + 9, true) };
+        }
+        p += 4 + esize;
+      }
+    }
+    const trailingNeeded = aes
+      ? (((AES_STRENGTH[aes.strength] && AES_STRENGTH[aes.strength].saltLen) || 16) + 2)
+      : cdEntry.compSize;
+    if (dataStart + trailingNeeded > buf.byteLength) {
+      if (size >= maxSize) throw new Error("Could not fetch enough trailing bytes to verify the password.");
+      size = Math.min(size * 4, maxSize);
+      continue;
+    }
+    return { buf, dataStart, aes, localModTime };
+  }
+}
+
+// ---------- Password variants ----------
+function toStraightQuotes(s) {
+  return s.replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"');
+}
+function lowByteOfUtf16(s) {
+  const out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i) & 0xff;
+  return out;
+}
+function safeNormalize(s, form) {
+  try { return s.normalize(form); } catch { return null; }
+}
+function buildPasswordVariants(password) {
+  const bases = [
+    ["as typed", password],
+    ["trimmed", password.trim()],
+    ["straight quotes", toStraightQuotes(password)],
+    ["trimmed + straight quotes", toStraightQuotes(password.trim())],
+  ];
+  const forms = ["NFC", "NFD", "NFKC", "NFKD"];
+  const labeled = [];
+  for (const [baseLabel, baseStr] of bases) {
+    const strVariants = [[baseLabel, baseStr]];
+    for (const f of forms) {
+      const n = safeNormalize(baseStr, f);
+      if (n !== null) strVariants.push([`${baseLabel} + ${f}`, n]);
+    }
+    for (const [label, str] of strVariants) {
+      labeled.push([`${label} (UTF-8)`, new TextEncoder().encode(str)]);
+      labeled.push([`${label} (FX/zip4j low-byte)`, lowByteOfUtf16(str)]);
+    }
+  }
+  const seen = new Set();
+  const out = [];
+  for (const [label, bytes] of labeled) {
+    const key = Array.from(bytes).join(",");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ label, bytes });
+  }
+  return out;
+}
+
+// ---------- Main per-file check ----------
+async function checkFile(source, passwords) {
+  const entries = await getCentralDirectoryEntries(source);
+  const target = pickTargetEntry(entries);
+  if (!target) throw new Error("No file entries found (archive may contain only empty directories).");
+
+  if (!target.encrypted) {
+    return { kind: "none", detail: `No encrypted entries found in this archive — e.g. "${target.name}" opens without a password.` };
+  }
+
+  if (passwords.length === 0) {
+    return { kind: "encrypted-only", detail: `"${target.name}" is encrypted, but no candidate passwords were given.` };
+  }
+
+  const { buf, dataStart, aes } = await readLocalEntryData(source, target);
+
+  if (aes) {
+    const s = AES_STRENGTH[aes.strength];
+    if (!s) return { kind: "aes", detail: `Unrecognized AES strength code ${aes.strength} on "${target.name}".` };
+    const salt = new Uint8Array(buf, dataStart, s.saltLen);
+    const storedPV = new Uint8Array(buf, dataStart + s.saltLen, 2);
+    const derivedLenBytes = s.keyLen * 2 + 2;
+
+    for (const pw of passwords) {
+      const variants = buildPasswordVariants(pw);
+      for (const v of variants) {
+        const derivedBytes = await deriveBitsPBKDF2SHA1(v.bytes, salt, 1000, derivedLenBytes);
+        const pv = derivedBytes.slice(derivedBytes.length - 2);
+        if (pv[0] === storedPV[0] && pv[1] === storedPV[1]) {
+          return {
+            kind: "aes", pass: true, password: pw, matchedLabel: v.label,
+            detail: `"${target.name}" — AES-${s.keyLen * 8}: password "${pw}" matches (Unicode form: ${v.label}; exact check, no false positives).`,
+          };
+        }
+      }
+    }
+    return { kind: "aes", pass: false, detail: `"${target.name}" — AES-${s.keyLen * 8}: no match across ${passwords.length} password(s).` };
+  }
+
+  const encAll = new Uint8Array(buf, dataStart, target.compSize);
+
+  if (target.method === 8) {
+    if (typeof DecompressionStream === "undefined") {
+      return { kind: "zipcrypto", verdict: "uncertain", detail: `"${target.name}" — this browser lacks DecompressionStream, so decompression-based verification isn't possible here. Try a recent Chrome, Firefox or Edge.` };
+    }
+    for (const pw of passwords) {
+      const variants = buildPasswordVariants(pw);
+      for (const v of variants) {
+        const decryptedAll = zipCryptoDecryptAll(encAll, v.bytes);
+        const payload = decryptedAll.slice(12);
+        const result = await inflateRaw(payload);
+        if (result.success) {
+          return {
+            kind: "zipcrypto", verdict: "pass", password: pw, matchedLabel: v.label,
+            detail: `"${target.name}" — decrypted and successfully decompressed ${result.data.length} bytes with password "${pw}" (Unicode form: ${v.label}; content-based check).`,
+          };
+        }
+      }
+    }
+    return { kind: "zipcrypto", verdict: "fail", detail: `"${target.name}" — decompression failed for all ${passwords.length} password(s); the password is almost certainly wrong.` };
+  }
+
+  if (target.method === 0) {
+    const pw = passwords[0];
+    const variants = buildPasswordVariants(pw);
+    const decryptedAll = zipCryptoDecryptAll(encAll, variants[0].bytes);
+    const payload = decryptedAll.slice(12);
+    let preview;
+    try { preview = new TextDecoder("utf-8", { fatal: true }).decode(payload.slice(0, 80)); }
+    catch { preview = null; }
+    return {
+      kind: "zipcrypto", verdict: "uncertain",
+      detail: preview
+        ? `"${target.name}" — stored (uncompressed); with password "${pw}" the decrypted start reads as valid UTF-8 text: "${preview.replace(/\s+/g, " ").trim()}" — check if that looks right.`
+        : `"${target.name}" — stored (uncompressed); with password "${pw}" the decrypted bytes aren't valid UTF-8 text (only the first password was tested for stored entries).`,
+    };
+  }
+
+  return { kind: "zipcrypto", verdict: "uncertain", detail: `"${target.name}" — unsupported compression method ${target.method}; can't verify automatically.` };
+}
+
+// =====================================================================
+// ---------- NEW: pure-JS AES-CTR for WinZip AES preview ----------
+// =====================================================================
+const AES_SBOX = (() => {
+  function gmul(a, b) {
+    let p = 0;
+    for (let i = 0; i < 8; i++) {
+      if (b & 1) p ^= a;
+      const hi = a & 0x80;
+      a = (a << 1) & 0xff;
+      if (hi) a ^= 0x1b;
+      b >>= 1;
+    }
+    return p;
+  }
+  function gpow(a, e) { let r = 1; while (e) { if (e & 1) r = gmul(r, a); a = gmul(a, a); e >>= 1; } return r; }
+  const sbox = new Uint8Array(256);
+  for (let i = 0; i < 256; i++) {
+    const inv = i === 0 ? 0 : gpow(i, 254);
+    let s = inv;
+    s ^= ((inv << 1) | (inv >>> 7)) & 0xff;
+    s ^= ((inv << 2) | (inv >>> 6)) & 0xff;
+    s ^= ((inv << 3) | (inv >>> 5)) & 0xff;
+    s ^= ((inv << 4) | (inv >>> 4)) & 0xff;
+    s ^= 0x63;
+    sbox[i] = s & 0xff;
+  }
+  return sbox;
+})();
+const AES_RCON = [0x01,0x02,0x04,0x08,0x10,0x20,0x40,0x80,0x1b,0x36];
+
+function aesExpandKey(keyBytes) {
+  const Nk = keyBytes.length / 4;
+  const Nr = Nk + 6;
+  const total = 4 * (Nr + 1);
+  const w = new Uint8Array(total * 4);
+  w.set(keyBytes);
+  for (let i = Nk; i < total; i++) {
+    let t0 = w[(i - 1) * 4], t1 = w[(i - 1) * 4 + 1], t2 = w[(i - 1) * 4 + 2], t3 = w[(i - 1) * 4 + 3];
+    if (i % Nk === 0) {
+      const tmp = t0;
+      t0 = AES_SBOX[t1] ^ AES_RCON[Math.floor(i / Nk) - 1];
+      t1 = AES_SBOX[t2];
+      t2 = AES_SBOX[t3];
+      t3 = AES_SBOX[tmp];
+    } else if (Nk > 6 && i % Nk === 4) {
+      t0 = AES_SBOX[t0]; t1 = AES_SBOX[t1]; t2 = AES_SBOX[t2]; t3 = AES_SBOX[t3];
+    }
+    w[i * 4]     = w[(i - Nk) * 4]     ^ t0;
+    w[i * 4 + 1] = w[(i - Nk) * 4 + 1] ^ t1;
+    w[i * 4 + 2] = w[(i - Nk) * 4 + 2] ^ t2;
+    w[i * 4 + 3] = w[(i - Nk) * 4 + 3] ^ t3;
+  }
+  return { w, Nr };
+}
+function aesEncryptBlock(keySchedule, block) {
+  const { w, Nr } = keySchedule;
+  const s = new Uint8Array(block);
+  for (let i = 0; i < 16; i++) s[i] ^= w[i];
+  for (let round = 1; round <= Nr; round++) {
+    for (let i = 0; i < 16; i++) s[i] = AES_SBOX[s[i]];
+    let t;
+    t = s[1]; s[1] = s[5]; s[5] = s[9]; s[9] = s[13]; s[13] = t;
+    t = s[2]; s[2] = s[10]; s[10] = t; t = s[6]; s[6] = s[14]; s[14] = t;
+    t = s[15]; s[15] = s[11]; s[11] = s[7]; s[7] = s[3]; s[3] = t;
+    if (round !== Nr) {
+      for (let c = 0; c < 4; c++) {
+        const i = c * 4;
+        const a0 = s[i], a1 = s[i + 1], a2 = s[i + 2], a3 = s[i + 3];
+        const hi = (x) => ((x << 1) ^ ((x & 0x80) ? 0x1b : 0)) & 0xff;
+        s[i]     = hi(a0) ^ (hi(a1) ^ a1) ^ a2 ^ a3;
+        s[i + 1] = a0 ^ hi(a1) ^ (hi(a2) ^ a2) ^ a3;
+        s[i + 2] = a0 ^ a1 ^ hi(a2) ^ (hi(a3) ^ a3);
+        s[i + 3] = (hi(a0) ^ a0) ^ a1 ^ a2 ^ hi(a3);
+      }
+    }
+    const off = round * 16;
+    for (let i = 0; i < 16; i++) s[i] ^= w[off + i];
+  }
+  return s;
+}
+function aesCtrDecrypt(keyBytes, ciphertext) {
+  const schedule = aesExpandKey(keyBytes);
+  const out = new Uint8Array(ciphertext.length);
+  // WinZip AES-CTR: 128-bit little-endian counter, starting at 1.
+  const ctr = new Uint8Array(16);
+  ctr[0] = 1;
+  for (let off = 0; off < ciphertext.length; off += 16) {
+    const ks = aesEncryptBlock(schedule, ctr);
+    const n = Math.min(16, ciphertext.length - off);
+    for (let i = 0; i < n; i++) out[off + i] = ciphertext[off + i] ^ ks[i];
+    for (let i = 0; i < 16; i++) {
+      ctr[i] = (ctr[i] + 1) & 0xff;
+      if (ctr[i] !== 0) break;
+    }
+  }
+  return out;
+}
+
+// =====================================================================
+// ---------- NEW: preview-path zip readers (always ArrayBuffer-based) ----------
+// =====================================================================
+function pvReadU32(buf, off) { return (buf[off] | (buf[off + 1] << 8) | (buf[off + 2] << 16) | (buf[off + 3] << 24)) >>> 0; }
+function pvReadU16(buf, off) { return (buf[off] | (buf[off + 1] << 8)) >>> 0; }
+
+function pvParseCentralDirectoryFromFull(buf) {
+  // find EOCD from the end
+  let eocd = -1;
+  for (let i = buf.length - 22; i >= 0; i--) {
+    if (pvReadU32(buf, i) === EOCD_SIG) { eocd = i; break; }
+  }
+  if (eocd === -1) throw new Error("EOCD not found");
+  const cdSize = pvReadU32(buf, eocd + 12);
+  const cdOffset = pvReadU32(buf, eocd + 16);
+  const cd = buf.subarray(cdOffset, cdOffset + cdSize);
+  const entries = [];
+  let p = 0;
+  while (p + 46 <= cd.length && pvReadU32(cd, p) === CD_SIG) {
+    const flags = pvReadU16(cd, p + 8);
+    const method = pvReadU16(cd, p + 10);
+    const compSize = pvReadU32(cd, p + 20);
+    const uncompSize = pvReadU32(cd, p + 24);
+    const nameLen = pvReadU16(cd, p + 28);
+    const extraLen = pvReadU16(cd, p + 30);
+    const commentLen = pvReadU16(cd, p + 32);
+    const localHeaderOffset = pvReadU32(cd, p + 42);
+    const nameStart = p + 46;
+    const name = new TextDecoder().decode(cd.subarray(nameStart, nameStart + nameLen));
+    entries.push({
+      name, method, compSize, uncompSize, localHeaderOffset,
+      encrypted: (flags & 0x1) !== 0,
+      isDirectory: name.endsWith("/"),
+    });
+    p = nameStart + nameLen + extraLen + commentLen;
+  }
+  return entries;
+}
+
+function pvReadLocalHeaderFromFull(buf, e) {
+  const off = e.localHeaderOffset;
+  if (pvReadU32(buf, off) !== LFH_SIG) {
+    throw new Error(`bad local header at offset ${off} for "${e.name}"`);
+  }
+  const nameLen = pvReadU16(buf, off + 26);
+  const extraLen = pvReadU16(buf, off + 28);
+  const extraStart = off + 30 + nameLen;
+  const dataStart = extraStart + extraLen;
+  let aes = null;
+  if (e.method === 99 && extraLen > 0) {
+    let p = extraStart;
+    const end = extraStart + extraLen;
+    while (p + 4 <= end) {
+      const id = pvReadU16(buf, p);
+      const esize = pvReadU16(buf, p + 2);
+      if (id === 0x9901) {
+        aes = { strength: buf[p + 8], actualMethod: pvReadU16(buf, p + 9) };
+      }
+      p += 4 + esize;
+    }
+  }
+  return { dataStart, aes };
+}
+
+// Extract every entry from a full archive buffer with a known password.
+async function extractAllEntries(fullBuf, password) {
+  const entries = pvParseCentralDirectoryFromFull(fullBuf);
+  const variants = buildPasswordVariants(password);
+  const firstEnc = entries.find(e => !e.isDirectory && e.encrypted);
+
+  async function decryptOne(entry, variantBytes) {
+    const { dataStart, aes } = pvReadLocalHeaderFromFull(fullBuf, entry);
+    const compSize = entry.compSize;
+    let plainCompressed;
+    let realMethod = entry.method;
+
+    if (!entry.encrypted) {
+      plainCompressed = fullBuf.subarray(dataStart, dataStart + compSize);
+    } else if (aes) {
+      const s = AES_STRENGTH[aes.strength];
+      if (!s) throw new Error(`unsupported AES strength ${aes.strength}`);
+      const salt = fullBuf.subarray(dataStart, dataStart + s.saltLen);
+      const cipherStart = dataStart + s.saltLen + 2;
+      const cipherLen = compSize - s.saltLen - 2 - 10;
+      const cipher = fullBuf.subarray(cipherStart, cipherStart + cipherLen);
+      const derived = await deriveBitsPBKDF2SHA1(variantBytes, salt, 1000, s.keyLen * 2 + 2);
+      const aesKey = derived.subarray(0, s.keyLen);
+      plainCompressed = aesCtrDecrypt(aesKey, cipher);
+      realMethod = aes.actualMethod;
+    } else {
+      const enc = fullBuf.subarray(dataStart, dataStart + compSize);
+      const dec = zipCryptoDecryptAll(enc, variantBytes);
+      plainCompressed = dec.subarray(12);
+      realMethod = entry.method;
+    }
+
+    if (realMethod === 0) return plainCompressed;
+    if (realMethod === 8) {
+      const r = await inflateRaw(plainCompressed);
+      if (!r.success) throw new Error("deflate failed: " + (r.error || "?"));
+      return r.data;
+    }
+    throw new Error(`unsupported compression method ${realMethod}`);
+  }
+
+  let workingVariant = null;
+  if (firstEnc) {
+    for (const v of variants) {
+      try { await decryptOne(firstEnc, v.bytes); workingVariant = v; break; }
+      catch { /* next */ }
+    }
+    if (!workingVariant) throw new Error("Could not decrypt any entry with the given password.");
+  } else {
+    workingVariant = variants[0];
+  }
+
+  const out = [];
+  for (const e of entries) {
+    if (e.isDirectory) continue;
+    try {
+      const bytes = await decryptOne(e, workingVariant.bytes);
+      out.push({ name: e.name, size: bytes.length, bytes });
+    } catch (err) {
+      out.push({ name: e.name, size: 0, bytes: null, error: err.message });
+    }
+  }
+  return out;
+}
+
+// =====================================================================
+// ---------- NEW: preview overlay UI ----------
+// =====================================================================
+const pvOverlay = document.getElementById("pv-overlay");
+const pvArchiveName = document.getElementById("pv-archive-name");
+const pvArchiveMeta = document.getElementById("pv-archive-meta");
+const pvFiles = document.getElementById("pv-files");
+const pvView = document.getElementById("pv-view");
+const pvStatus = document.getElementById("pv-status");
+const pvClose = document.getElementById("pv-close");
+
+const PV_MAX = 64 * 1024 * 1024;
+let pvEntries = new Map();
+let pvActive = null;
+let pvBlobUrls = [];
+
+function pvGuessMime(name) {
+  const n = name.toLowerCase();
+  const ext = n.includes(".") ? n.slice(n.lastIndexOf(".") + 1) : "";
+  const map = {
+    txt: "text/plain; charset=utf-8", md: "text/plain; charset=utf-8",
+    markdown: "text/plain; charset=utf-8", log: "text/plain; charset=utf-8",
+    json: "application/json; charset=utf-8", csv: "text/csv; charset=utf-8",
+    html: "text/html; charset=utf-8", htm: "text/html; charset=utf-8",
+    xml: "application/xml; charset=utf-8",
+    js: "text/plain; charset=utf-8", css: "text/plain; charset=utf-8",
+    py: "text/plain; charset=utf-8", c: "text/plain; charset=utf-8",
+    h: "text/plain; charset=utf-8", sh: "text/plain; charset=utf-8",
+    png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg",
+    gif: "image/gif", webp: "image/webp", bmp: "image/bmp", svg: "image/svg+xml",
+    mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg",
+    flac: "audio/flac", m4a: "audio/mp4", aac: "audio/aac", opus: "audio/opus",
+    mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime",
+    mkv: "video/x-matroska", ogv: "video/ogg",
+    pdf: "application/pdf",
+    zip: "application/zip",
+  };
+  return map[ext] || "application/octet-stream";
+}
+function pvIsText(m) {
+  return m.startsWith("text/") || m.startsWith("application/json") ||
+         m.startsWith("application/xml") || m.startsWith("image/svg+xml");
+}
+function pvClearBlobUrls() {
+  for (const u of pvBlobUrls) URL.revokeObjectURL(u);
+  pvBlobUrls = [];
+}
+
+function pvRenderFileList(files) {
+  pvFiles.innerHTML = "";
+  const dirs = new Map();
+  const root = [];
+  for (const f of files) {
+    const dir = f.name.includes("/") ? f.name.slice(0, f.name.lastIndexOf("/")) : "";
+    if (!dir) root.push(f);
+    else { if (!dirs.has(dir)) dirs.set(dir, []); dirs.get(dir).push(f); }
+  }
+  const addFile = (f, parent) => {
+    const el = document.createElement("div");
+    el.className = "file";
+    el.dataset.name = f.name;
+    const base = f.name.slice(f.name.lastIndexOf("/") + 1);
+    const sz = document.createElement("span");
+    sz.className = "sz";
+    sz.textContent = f.error ? "ERR" : formatSize(f.size);
+    el.textContent = base;
+    el.appendChild(sz);
+    if (f.error) el.title = f.error;
+    el.addEventListener("click", () => pvSelect(f.name));
+    parent.appendChild(el);
+  };
+  for (const f of root) addFile(f, pvFiles);
+  for (const [dir, list] of dirs) {
+    const d = document.createElement("div");
+    d.className = "dir"; d.textContent = dir + "/";
+    pvFiles.appendChild(d);
+    for (const f of list) addFile(f, pvFiles);
+  }
+}
+
+function pvSelect(name) {
+  if (name === pvActive) return;
+  pvActive = name;
+  for (const el of pvFiles.querySelectorAll(".file")) {
+    el.classList.toggle("active", el.dataset.name === name);
+  }
+  const entry = pvEntries.get(name);
+  if (!entry) return;
+
+  pvView.innerHTML = "";
+  const toolbar = document.createElement("div");
+  toolbar.className = "toolbar";
+  const fname = document.createElement("span");
+  fname.className = "fname"; fname.textContent = name;
+  const fsize = document.createElement("span");
+  fsize.className = "fsize"; fsize.textContent = formatSize(entry.size);
+  toolbar.append(fname, fsize);
+  pvView.appendChild(toolbar);
+
+  if (entry.error) {
+    const err = document.createElement("div");
+    err.className = "err";
+    err.textContent = "Failed to extract: " + entry.error;
+    pvView.appendChild(err);
+    return;
+  }
+
+  const mime = pvGuessMime(name);
+  const blob = new Blob([entry.bytes], { type: mime });
+  const url = URL.createObjectURL(blob);
+  pvBlobUrls.push(url);
+
+  const dl = document.createElement("a");
+  dl.className = "dl"; dl.href = url;
+  dl.download = name.slice(name.lastIndexOf("/") + 1);
+  dl.textContent = "download";
+  toolbar.appendChild(dl);
+
+  if (entry.size > PV_MAX) {
+    const msg = document.createElement("div");
+    msg.className = "too-big";
+    msg.textContent = `File is ${formatSize(entry.size)} — over the ${formatSize(PV_MAX)} preview limit. Use the download button.`;
+    pvView.appendChild(msg);
+    return;
+  }
+
+  if (mime.startsWith("image/")) {
+    const img = document.createElement("img"); img.src = url; img.alt = name;
+    pvView.appendChild(img); return;
+  }
+  if (mime.startsWith("audio/")) {
+    const audio = document.createElement("audio"); audio.controls = true; audio.src = url;
+    pvView.appendChild(audio); return;
+  }
+  if (mime.startsWith("video/")) {
+    const video = document.createElement("video"); video.controls = true; video.src = url;
+    pvView.appendChild(video); return;
+  }
+  if (pvIsText(mime)) {
+    const text = new TextDecoder("utf-8", { fatal: false }).decode(entry.bytes);
+    const pre = document.createElement("pre"); pre.textContent = text;
+    pvView.appendChild(pre); return;
+  }
+
+  // fallback: hex preview of first 2 KB
+  const head = entry.bytes.subarray(0, 2048);
+  const lines = [];
+  for (let i = 0; i < head.length; i += 16) {
+    const chunk = head.subarray(i, i + 16);
+    const hx = Array.from(chunk).map(b => b.toString(16).padStart(2, "0")).join(" ");
+    const asc = Array.from(chunk).map(b => (b >= 32 && b < 127) ? String.fromCharCode(b) : ".").join("");
+    lines.push(`${i.toString(16).padStart(4, "0")}  ${hx.padEnd(47)}  ${asc}`);
+  }
+  const pre = document.createElement("pre");
+  pre.textContent = `(no inline preview for ${mime}; first 2 KB shown as hex)\n\n${lines.join("\n")}`;
+  pvView.appendChild(pre);
+}
+
+pvClose.addEventListener("click", () => {
+  pvOverlay.classList.add("hidden");
+  pvClearBlobUrls();
+  pvEntries = new Map();
+  pvActive = null;
+  pvFiles.innerHTML = "";
+  pvView.innerHTML = '<div class="empty">Select a file on the left.</div>';
+});
+
+// Open the preview overlay for a matched archive.
+// `how` = { url?, file?, password }
+async function openArchivePreview(archiveName, how) {
+  pvOverlay.classList.remove("hidden");
+  pvArchiveName.textContent = archiveName;
+  pvArchiveMeta.textContent = "extracting…";
+  pvStatus.textContent = "";
+  pvFiles.innerHTML = "";
+  pvView.innerHTML = '<div class="empty">Extracting archive…</div>';
+  pvClearBlobUrls();
+  pvEntries = new Map();
+  pvActive = null;
+
+  try {
+    let fullBuf;
+    if (how.file) {
+      fullBuf = new Uint8Array(await how.file.arrayBuffer());
+    } else if (how.url) {
+      const resp = await fetch(how.url, { cache: "no-store" });
+      if (!resp.ok) throw new Error("HTTP " + resp.status);
+      fullBuf = new Uint8Array(await resp.arrayBuffer());
+    } else {
+      throw new Error("no way to read the full archive");
+    }
+    const entries = await extractAllEntries(fullBuf, how.password);
+    for (const e of entries) pvEntries.set(e.name, e);
+    pvArchiveMeta.textContent = `${entries.length} file(s)`;
+    pvRenderFileList(entries);
+    const first = entries.find(e => !e.error);
+    if (first) pvSelect(first.name);
+  } catch (e) {
+    pvArchiveMeta.textContent = "";
+    pvStatus.textContent = "error";
+    pvView.innerHTML = `<div class="err">Extraction failed: ${e.message}</div>`;
+  }
+}
+// =====================================================================
+// ---------- END NEW ----------
+// =====================================================================
+
+function row(filename) {
+  const tr = document.createElement("tr");
+  tr.innerHTML = `
+    <td class="name">${filename}</td>
+    <td class="meta" data-col="enc">—</td>
+    <td class="status pending" data-col="status">checking…</td>
+    <td class="meta" data-col="detail"></td>
+  `;
+  return tr;
+}
+
+async function runAll() {
+  const passwords = getNonEmptyPasswords();
+  let targets;
+
+  if (offlineMode) {
+    targets = Array.from(localFiles.entries()).map(([name, file]) => ({
+      name, source: fileSource(file), file,
+    }));
+    if (targets.length === 0) {
+      alert("No local files yet — drop some .zip files onto the box above first.");
+      return;
+    }
+  } else {
+    const baseUrl = baseEl.value.trim();
+    const files = listEl.value.split("\n").map((s) => s.trim()).filter(Boolean);
+    if (files.length === 0) {
+      alert("No archives in the list. Load from the server or switch to offline mode.");
+      return;
+    }
+    targets = files.map((f) => {
+      const url = baseUrl.replace(/\/?$/, "/") + encodeURI(f);
+      return { name: f, source: httpSource(url), url };
+    });
+  }
+
+  resultsBody.innerHTML = "";
+  const rows = targets.map((t) => {
+    const tr = row(t.name);
+    resultsBody.appendChild(tr);
+    return { target: t, tr };
+  });
+
+  runBtn.disabled = true;
+  const concurrency = 4;
+  let idx = 0;
+  async function worker() {
+    while (idx < rows.length) {
+      const i = idx++;
+      const { target, tr } = rows[i];
+      const encCell = tr.querySelector('[data-col="enc"]');
+      const statusCell = tr.querySelector('[data-col="status"]');
+      const detailCell = tr.querySelector('[data-col="detail"]');
+      try {
+        const result = await checkFile(target.source, passwords);
+        if (result.kind === "none") {
+          encCell.textContent = "none";
+          statusCell.textContent = "N/A";
+          statusCell.className = "status warn";
+        } else if (result.kind === "encrypted-only") {
+          encCell.textContent = "encrypted";
+          statusCell.textContent = "no pwd";
+          statusCell.className = "status warn";
+        } else if (result.kind === "aes") {
+          encCell.textContent = "AES-256";
+          if (result.pass) {
+            statusCell.textContent = "MATCH";
+            statusCell.className = "status pass clickable";
+            statusCell.title = "Click to preview archive contents";
+            statusCell.addEventListener("click", () => {
+              openArchivePreview(target.name, {
+                url: target.url, file: target.file, password: result.password,
+              });
+            });
+          } else {
+            statusCell.textContent = "no match";
+            statusCell.className = "status fail";
+          }
+        } else {
+          encCell.textContent = "ZipCrypto";
+          if (result.verdict === "pass") {
+            statusCell.textContent = "MATCH";
+            statusCell.className = "status pass clickable";
+            statusCell.title = "Click to preview archive contents";
+            statusCell.addEventListener("click", () => {
+              openArchivePreview(target.name, {
+                url: target.url, file: target.file, password: result.password,
+              });
+            });
+          } else if (result.verdict === "fail") {
+            statusCell.textContent = "no match"; statusCell.className = "status fail";
+          } else {
+            statusCell.textContent = "uncertain"; statusCell.className = "status warn";
+          }
+        }
+        detailCell.textContent = result.detail;
+      } catch (e) {
+        encCell.textContent = "?";
+        statusCell.textContent = "ERROR";
+        statusCell.className = "status warn";
+        detailCell.textContent = e.message;
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: concurrency }, worker));
+  runBtn.disabled = false;
+}
+
+runBtn.addEventListener("click", runAll);
+
+// ---------- Startup ----------
+(async function init() {
+  pwList.appendChild(makePasswordRow(""));
+
+  try {
+    if (navigator.serviceWorker) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      const c = navigator.serviceWorker.controller;
+      DBG.log(`[sw] controller=${c ? c.scriptURL : "(none)"} registrations=${regs.length ? regs.map(r => r.scope).join(",") : "(none)"}`, regs.length || c ? "warn" : "dim");
+    } else {
+      DBG.log("[sw] serviceWorker unsupported", "dim");
+    }
+  } catch (e) {
+    DBG.log(`[sw] check failed: ${e.message}`, "warn");
+  }
+
+  const params = new URLSearchParams(window.location.search);
+
+  if (params.has("offline")) {
+    showLocalMode("Offline mode — drop local .zip files below.");
+  }
+
+  const pws = [];
+  for (let i = 1; i <= 50; i++) {
+    const raw = params.get("pass" + i);
+    if (raw === null || raw === "") continue;
+    pws.push(resolvePasswordValue(raw));
+  }
+
+  const frag = window.location.hash.replace(/^#/, "");
+  const recovered = [];
+  if (frag && frag.includes("=")) {
+    try {
+      const fp = new URLSearchParams(frag);
+      for (let i = 1; i <= 50; i++) {
+        const v = fp.get("pass" + i);
+        if (v !== null && v !== "") recovered.push({ i, v: resolvePasswordValue(v) });
+      }
+    } catch { /* ignore */ }
+  }
+
+  if (pws.length > 0) {
+    pwList.innerHTML = "";
+    for (const v of pws) pwList.appendChild(makePasswordRow(v));
+  }
+  if (recovered.length > 0) {
+    for (const r of recovered) pwList.appendChild(makePasswordRow(r.v));
+    const banner = document.createElement("div");
+    banner.className = "banner";
+    banner.innerHTML = `<b>⚠ It looks like your URL has an unencoded <code>#</code> inside a password.</b>
+      Anything after <code>#</code> is the URL <i>fragment</i>, not part of the query, so <code>${recovered.map(r => "pass" + r.i).join(", ")}</code> was dropped from the query string.
+      I recovered it from the fragment and added it as a password, but the password <i>before</i> the <code>#</code> may be truncated.
+      <b>Fix:</b> use the "Copy shareable link" button (it percent-encodes <code>#</code> as <code>%23</code>), or replace <code>#</code> with <code>%23</code> manually.`;
+    document.querySelector(".panel").before(banner);
+  }
+
+  if (offlineMode) {
+    if (pws.length > 0 || recovered.length > 0) {
+      loadStatus.textContent = "Offline mode — passwords preloaded. Drop .zip files below to test.";
+    }
+    return;
+  }
+
+  const ok = await loadFileListFromServer();
+  if (!ok) {
+    showLocalMode("Couldn't load the remote file list — switched to offline mode. Drop local .zip files below.");
+    return;
+  }
+  if (pws.length > 0 || recovered.length > 0) runAll();
+})();
+
+// ---------- debug console banner ----------
+(function dbgCli() {
+  DBG.log("dbg console ready. Commands: help | env | sw | fetch \"<url>\" | clear | copy", "ok");
+  DBG.log("Every Range fetch your checker makes is logged automatically as [range].", "dim");
+  DBG.log("cache: no-store is on for all Range fetches, so poisoned disk-cache entries can't shadow the real bytes.", "dim");
+})();
+</script>
+</body>
+</html>
