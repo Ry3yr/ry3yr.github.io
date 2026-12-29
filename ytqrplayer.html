@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Playlist</title>
+<style>
+  :root{color-scheme:dark}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:#0d1014;
+    color:#eef1f5;
+    font:15px/1.5 system-ui,sans-serif;
+    display:flex;
+    flex-wrap:wrap;
+    gap:10px;
+    padding:10px;
+    min-height:100%;
+  }
+  #player{
+    border:0;
+    flex:3 1 320px;
+    min-height:240px;
+    height:min(60vh,480px);
+    border-radius:10px;
+    background:#000;
+    box-shadow:0 4px 24px #0008;
+  }
+  #list{
+    flex:1 1 220px;
+    overflow:auto;
+    max-height:min(60vh,480px);
+    background:#0009;
+    border:1px solid #263040;
+    border-radius:10px;
+    padding:6px;
+  }
+  #list a{
+    display:block;
+    padding:8px 10px;
+    color:#9ccfff;
+    text-decoration:none;
+    border-radius:6px;
+    overflow-wrap:anywhere;
+    font-size:14px;
+  }
+  #list a:hover,#list a:focus-visible{
+    background:#1b2532;
+    color:#fff;
+    outline:none;
+  }
+  #list a.active{
+    background:#ffcf4a;
+    color:#161200;
+    font-weight:700;
+  }
+  #empty{
+    display:none;
+    padding:24px;
+    color:#97a3b3;
+    text-align:center;
+    width:100%;
+  }
+  #empty code{
+    display:inline-block;
+    margin-top:8px;
+    padding:6px 10px;
+    background:#1b2532;
+    border-radius:6px;
+    color:#9ccfff;
+    font-size:13px;
+    overflow-wrap:anywhere;
+  }
+</style>
+</head>
+<body>
+<iframe id="player" allowfullscreen
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+        referrerpolicy="strict-origin-when-cross-origin"></iframe>
+<div id="list" role="list"></div>
+<div id="empty">
+  No playlist data in the link.
+  <br>Expected format:
+  <code>#VIDEOIDS|Title~Title~Title</code>
+</div>
+
+<script>
+(function () {
+  const YT = 'https://www.youtube.com/embed/';
+  const ID_RE = /^[\w-]{11}$/;
+
+  const player = document.getElementById('player');
+  const list   = document.getElementById('list');
+  const empty  = document.getElementById('empty');
+
+  // Fragment only: "#IDS|titles" — ids are concatenated 11-char groups.
+  const raw = location.hash.replace(/^#/, '');
+  if (!raw) return showEmpty();
+
+  // Split on the first "|". Everything after it is the title list.
+  const sep = raw.indexOf('|');
+  const idPart  = decodeURIComponent(sep >= 0 ? raw.slice(0, sep) : raw);
+  const titlePart = sep >= 0 ? decodeURIComponent(raw.slice(sep + 1)) : '';
+
+  // IDs: 11 chars each, concatenated. Accept either concatenated or comma/space separated.
+  let ids;
+  if (/^[\w-]{11}([\w-]{11})*$/.test(idPart)) {
+    ids = idPart.match(/.{11}/g) || [];
+  } else {
+    ids = idPart.split(/[\s,]+/).filter(Boolean);
+  }
+  ids = ids.filter(id => ID_RE.test(id));
+  if (!ids.length) return showEmpty();
+
+  const titles = titlePart ? titlePart.split('~').map(t => t.trim()) : [];
+
+  function showEmpty() {
+    player.style.display = 'none';
+    list.style.display = 'none';
+    empty.style.display = 'block';
+  }
+
+  function select(index, push) {
+    const id = ids[index];
+    if (!id) return;
+    player.src = YT + id + '?rel=0&modestbranding=1';
+    [...list.children].forEach((a, i) => a.classList.toggle('active', i === index));
+    if (push) history.replaceState(null, '', '#' + raw); // keep fragment stable
+  }
+
+  ids.forEach((id, i) => {
+    const a = document.createElement('a');
+    a.href = '#';
+    a.setAttribute('role', 'listitem');
+    a.textContent = titles[i] || ('Video ' + (i + 1));
+    a.addEventListener('click', e => {
+      e.preventDefault();
+      select(i, true);
+    });
+    list.appendChild(a);
+  });
+
+  // Start at video 1. (The generator can also encode a start index in the
+  // fragment if you want — currently always 0.)
+  select(0, false);
+})();
+</script>
+</body>
+</html>
