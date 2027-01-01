@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Base64 → iframe generator</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
+        }
+        body {
+            background: #f5f7fb;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 16px;
+        }
+        .card {
+            background: white;
+            border-radius: 24px;
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.1);
+            padding: 30px 28px;
+            max-width: 800px;
+            width: 100%;
+        }
+        h2 {
+            margin-top: 0;
+            margin-bottom: 12px;
+            font-weight: 600;
+            font-size: 1.8rem;
+            color: #1e293b;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        h2 span {
+            background: #e9eef3;
+            border-radius: 40px;
+            padding: 4px 12px;
+            font-size: 0.9rem;
+            font-weight: 400;
+            color: #2c3e50;
+        }
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            margin-bottom: 26px;
+        }
+        label {
+            font-weight: 600;
+            color: #0b2b4a;
+            font-size: 1rem;
+            letter-spacing: 0.3px;
+        }
+        textarea, input[type="text"] {
+            width: 100%;
+            padding: 14px 18px;
+            border: 2px solid #dbe4ed;
+            border-radius: 16px;
+            font-size: 1rem;
+            background: #ffffff;
+            transition: border-color 0.2s, box-shadow 0.2s;
+            resize: vertical;
+            font-family: 'SF Mono', 'Fira Code', monospace;
+        }
+        textarea:focus, input:focus {
+            outline: none;
+            border-color: #3b82f6;
+            box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.15);
+        }
+        .b64-field {
+            background: #f0f9ff;
+            border: 2px solid #b7d9f0;
+            color: #075985;
+            font-weight: 500;
+            letter-spacing: 0.3px;
+        }
+        .flex-row {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin: 8px 0 22px;
+        }
+        button {
+            background: #0f172a;
+            color: white;
+            border: none;
+            padding: 14px 26px;
+            font-size: 1rem;
+            font-weight: 600;
+            border-radius: 40px;
+            cursor: pointer;
+            transition: background 0.2s, transform 0.1s, box-shadow 0.2s;
+            box-shadow: 0 8px 18px rgba(0, 0, 0, 0.08);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            white-space: nowrap;
+        }
+        button:hover {
+            background: #1e293b;
+            box-shadow: 0 12px 22px rgba(0, 0, 0, 0.12);
+        }
+        button:active {
+            transform: scale(0.97);
+        }
+        button.secondary {
+            background: #eef2f6;
+            color: #0f172a;
+            box-shadow: none;
+            border: 1px solid #cbd5e1;
+        }
+        button.secondary:hover {
+            background: #e2e8f0;
+        }
+        .iframe-output {
+            background: #0b1e2e;
+            color: #b9e6ff;
+            border-radius: 18px;
+            padding: 18px 20px;
+            font-family: 'SF Mono', 'Fira Code', monospace;
+            font-size: 0.9rem;
+            border: 1px solid #1e3a5e;
+            overflow-x: auto;
+            white-space: pre-wrap;
+            word-break: break-all;
+            margin-top: 8px;
+            margin-bottom: 8px;
+            max-height: 160px;
+            overflow-y: auto;
+        }
+        .iframe-output code {
+            font-family: inherit;
+            color: #d4edff;
+        }
+        .status-msg {
+            color: #2e7d32;
+            font-size: 0.9rem;
+            margin-top: 8px;
+            font-weight: 500;
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+        .status-msg.show {
+            opacity: 1;
+        }
+        .copy-btn {
+            background: #2563eb;
+            padding: 10px 22px;
+            font-size: 0.95rem;
+        }
+        .copy-btn:hover {
+            background: #1d4ed8;
+        }
+        hr {
+            border: none;
+            border-top: 1px solid #e2e8f0;
+            margin: 24px 0 16px;
+        }
+        .icon {
+            font-size: 1.3rem;
+            line-height: 1;
+        }
+    </style>
+</head>
+<body>
+<div class="card">
+    <h2>
+        ⚡ base64 → iframe
+        <span>copy &amp; paste</span>
+    </h2>
+    
+    <!-- plain text input -->
+    <div class="input-group">
+        <label for="plainText">📝 Your text</label>
+        <textarea id="plainText" rows="3" placeholder="Type anything here … e.g. Hello world!">Hello world! 👋</textarea>
+    </div>
+
+    <!-- base64 output field (read-only, but synced) -->
+    <div class="input-group">
+        <label for="base64Field">🔐 Base64 (encoded)</label>
+        <input type="text" id="base64Field" class="b64-field" readonly placeholder="Base64 will appear here" value="SGVsbG8gd29ybGQhIPCfkYs=">
+    </div>
+
+    <!-- action buttons -->
+    <div class="flex-row">
+        <button id="encodeBtn" title="Encode text → base64">
+            <span class="icon">▶</span> Encode
+        </button>
+        <button id="updateIframeBtn" class="secondary" title="Refresh iframe code">
+            <span class="icon">🔄</span> Build iframe
+        </button>
+    </div>
+
+    <!-- generated iframe code block -->
+    <div class="input-group" style="margin-bottom: 6px;">
+        <label>📦 iframe HTML (Base64 embedded)</label>
+        <div id="iframeCodeContainer" class="iframe-output">
+            <code id="iframeCodeDisplay">&lt;iframe src="data:text/html;base64,..." ...&gt;&lt;/iframe&gt;</code>
+        </div>
+    </div>
+
+    <!-- copy button + tiny status -->
+    <div style="display: flex; align-items: center; gap: 18px; flex-wrap: wrap;">
+        <button id="copyIframeBtn" class="copy-btn">
+            <span class="icon">📋</span> Copy iframe code
+        </button>
+        <span id="copyStatus" class="status-msg">✅ Copied to clipboard!</span>
+    </div>
+    <hr>
+    <div style="font-size: 0.85rem; color: #64748b; display: flex; gap: 16px; flex-wrap: wrap;">
+        <span>🔹 Live base64 updates as you type</span>
+        <span>🔹 iframe uses <code>data:text/html;base64,…</code></span>
+    </div>
+</div>
+
+<script>
+    (function() {
+        // DOM elements
+        const plainTextArea = document.getElementById('plainText');
+        const base64Field = document.getElementById('base64Field');
+        const encodeBtn = document.getElementById('encodeBtn');
+        const updateIframeBtn = document.getElementById('updateIframeBtn');
+        const iframeCodeDisplay = document.getElementById('iframeCodeDisplay');
+        const copyIframeBtn = document.getElementById('copyIframeBtn');
+        const copyStatus = document.getElementById('copyStatus');
+
+        // Helper: convert string to UTF-8 safe base64
+        function toBase64(str) {
+            // Use TextEncoder for proper UTF-8 handling (emojis, non-latin, etc.)
+            const bytes = new TextEncoder().encode(str);
+            let binary = '';
+            for (let i = 0; i < bytes.length; i++) {
+                binary += String.fromCharCode(bytes[i]);
+            }
+            return btoa(binary);
+        }
+
+        // Helper: generate the iframe HTML code from base64 payload
+        function generateIframeCode(base64Payload) {
+            // sanitize: base64 may contain +, /, = — fine for data URI
+            // but we must not have newlines or quotes inside base64; we already have clean base64.
+            const escapedBase64 = base64Payload.replace(/"/g, '\\"'); // not really needed, but safe
+            // Use a minimal but complete iframe snippet with data URI
+            return `<iframe src="data:text/html;base64,${base64Payload}" style="width:100%; height:300px; border:1px solid #ccc; border-radius:12px;" title="Base64 embedded page"></iframe>`;
+        }
+
+        // Update both base64 field and iframe code from current plainText
+        function updateAll() {
+            const rawText = plainTextArea.value;
+            // encode to base64 (UTF-8 safe)
+            const encoded = toBase64(rawText);
+            // update the base64 text field
+            base64Field.value = encoded;
+
+            // generate iframe snippet
+            const iframeHtml = generateIframeCode(encoded);
+            // display it (escape HTML for safe display inside <code>)
+            iframeCodeDisplay.textContent = iframeHtml;
+
+            // also store the raw iframe html (unescaped) on the container or display? we'll use textContent later
+            // No need for separate storage; textContent will be used for copy.
+            // But we also need to keep the plain iframe html for copy.
+            // We'll compute it fresh when copy is pressed OR store it.
+            // We'll store it in a data attribute on the container or just recompute. Let's recompute on copy to be safe.
+        }
+
+        // Perform encode from scratch (same as updateAll, but explicit)
+        function encodeAndRefresh() {
+            updateAll();
+        }
+
+        // Build iframe code again (same as updateAll, but explicit)
+        function refreshIframe() {
+            updateAll();
+        }
+
+        // Copy the iframe HTML (unescaped) to clipboard
+        async function copyIframeCode() {
+            // Get current iframe HTML from display (textContent is the actual code)
+            const iframeHtml = iframeCodeDisplay.textContent;
+            if (!iframeHtml || iframeHtml.trim() === '') {
+                alert('Nothing to copy — encode some text first.');
+                return;
+            }
+
+            try {
+                await navigator.clipboard.writeText(iframeHtml);
+                // show status
+                copyStatus.classList.add('show');
+                setTimeout(() => {
+                    copyStatus.classList.remove('show');
+                }, 2000);
+            } catch (err) {
+                // fallback
+                try {
+                    // fallback to execCommand
+                    const textarea = document.createElement('textarea');
+                    textarea.value = iframeHtml;
+                    document.body.appendChild(textarea);
+                    textarea.select();
+                    document.execCommand('copy');
+                    document.body.removeChild(textarea);
+                    copyStatus.classList.add('show');
+                    setTimeout(() => {
+                        copyStatus.classList.remove('show');
+                    }, 2000);
+                } catch (fallbackErr) {
+                    alert('Copy failed. Please select and copy manually.');
+                }
+            }
+        }
+
+        // Event listeners
+        // 1. As you type, update base64 and iframe immediately
+        plainTextArea.addEventListener('input', updateAll);
+
+        // 2. Encode button (redundant but explicit)
+        encodeBtn.addEventListener('click', () => {
+            encodeAndRefresh();
+            // tiny flash effect on base64 field
+            base64Field.style.transition = 'background 0.15s';
+            base64Field.style.background = '#d9ecff';
+            setTimeout(() => {
+                base64Field.style.background = '#f0f9ff';
+            }, 150);
+        });
+
+        // 3. Update iframe button
+        updateIframeBtn.addEventListener('click', () => {
+            refreshIframe();
+            // subtle highlight
+            iframeCodeDisplay.parentElement.style.transition = 'background 0.15s';
+            iframeCodeDisplay.parentElement.style.background = '#152b3b';
+            setTimeout(() => {
+                iframeCodeDisplay.parentElement.style.background = '#0b1e2e';
+            }, 150);
+        });
+
+        // 4. Copy iframe code
+        copyIframeBtn.addEventListener('click', copyIframeCode);
+
+        // 5. Initial update on page load
+        // (if plainText has default, set base64 and iframe accordingly)
+        // But we already have hardcoded values; still run updateAll to sync from current textarea content.
+        // However we want the default 'Hello world! 👋' to be properly encoded (already in base64 field but we update)
+        // Also ensure iframe is generated.
+        window.addEventListener('load', () => {
+            // small delay to ensure everything is rendered
+            updateAll();
+        });
+
+        // Also handle if any other script modifies? not needed.
+
+        // Fallback: ensure initial iframe is generated correctly if textarea has content
+        // immediate call (but careful: script at end of body, DOM ready)
+        // Run now to avoid flash
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', updateAll);
+        } else {
+            updateAll();
+        }
+    })();
+</script>
+</body>
+</html>

@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Text to HTML Converter with Styling Options</title>
     <style>
-        *{box-sizing:border-box;font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif}body{margin:0;padding:20px;background-color:#f5f5f5;color:#333;line-height:1.6}.container{max-width:1200px;margin:0 auto;background-color:white;border-radius:8px;box-shadow:0 2px 10px rgba(0,0,0,0.1);padding:20px}h1,h2,h3{color:#2c3e50;margin-top:0}h1{text-align:center;margin-bottom:30px;padding-bottom:10px;border-bottom:1px solid #eee}.editor-container,.output-container{margin-bottom:20px}#editor{border:1px solid #ccc;padding:15px;min-height:200px;background-color:#fff;border-radius:4px;margin-bottom:15px;overflow:auto}.controls{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:15px;padding:15px;background-color:#f9f9f9;border-radius:4px}.control-group{display:flex;flex-direction:column;flex:1;min-width:200px}.control-group h4{margin:0 0 10px 0;font-size:14px;color:#555}.checkbox-group{display:flex;flex-wrap:wrap;gap:10px}.checkbox-item{display:flex;align-items:center;gap:5px}button{background-color:#3498db;color:white;border:none;padding:10px 15px;border-radius:4px;cursor:pointer;font-size:16px;transition:background-color 0.3s}button:hover{background-color:#2980b9}#output{width:100%;height:300px;border:1px solid #ccc;padding:15px;background-color:#f9f9f9;white-space:pre-wrap;font-family:monospace;border-radius:4px;overflow:auto}.action-buttons{display:flex;gap:10px;margin-top:15px}.action-buttons button{flex:1}.clear-btn{background-color:#e74c3c}.clear-btn:hover{background-color:#c0392b}.copy-btn{background-color:#2ecc71}.copy-btn:hover{background-color:#27ae60}.info{background-color:#e8f4fd;padding:10px 15px;border-radius:4px;margin-bottom:20px;border-left:4px solid #3498db}.warning{background-color:#fff8e1;padding:10px 15px;border-radius:4px;margin-bottom:20px;border-left:4px solid #ffc107;font-size:14px}
+        *{box-sizing:border-box;font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif}body{margin:0;padding:20px;background-color:#f5f5f5;color:#333;line-height:1.6}.container{max-width:1200px;margin:0 auto;background-color:white;border-radius:8px;box-shadow:0 2px 10px rgba(0,0,0,0.1);padding:20px}h1,h2,h3{color:#2c3e50;margin-top:0}h1{text-align:center;margin-bottom:30px;padding-bottom:10px;border-bottom:1px solid #eee}.editor-container,.output-container{margin-bottom:20px}#editor{border:1px solid #ccc;padding:15px;min-height:200px;background-color:#fff;border-radius:4px;margin-bottom:15px;overflow:auto}.controls{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:15px;padding:15px;background-color:#f9f9f9;border-radius:4px}.control-group{display:flex;flex-direction:column;flex:1;min-width:200px}.control-group h4{margin:0 0 10px 0;font-size:14px;color:#555}.checkbox-group{display:flex;flex-wrap:wrap;gap:10px}.checkbox-item{display:flex;align-items:center;gap:5px}button{background-color:#3498db;color:white;border:none;padding:10px 15px;border-radius:4px;cursor:pointer;font-size:16px;transition:background-color 0.3s}button:hover{background-color:#2980b9}#output{width:100%;height:300px;border:1px solid #ccc;padding:15px;background-color:#f9f9f9;white-space:pre-wrap;font-family:monospace;border-radius:4px;overflow:auto}.action-buttons{display:flex;gap:10px;margin-top:15px}.action-buttons button{flex:1}.clear-btn{background-color:#e74c3c}.clear-btn:hover{background-color:#c0392b}.copy-btn{background-color:#2ecc71}.copy-btn:hover{background-color:#27ae60}.download-btn{background-color:#8e44ad}.download-btn:hover{background-color:#732d91}.info{background-color:#e8f4fd;padding:10px 15px;border-radius:4px;margin-bottom:20px;border-left:4px solid #3498db}.warning{background-color:#fff8e1;padding:10px 15px;border-radius:4px;margin-bottom:20px;border-left:4px solid #ffc107;font-size:14px}
     </style>
 </head>
 <body>
@@ -80,6 +80,9 @@
                 <button id="copy-btn" class="copy-btn">Copy HTML</button>
                 <button id="clear-btn" class="clear-btn">Clear All</button>
             </div>
+            <div class="action-buttons">
+                <button id="download-btn" class="download-btn">Download as HTML file</button>
+            </div>
         </div>
     </div>
     <script>
@@ -89,6 +92,7 @@
             const convertBtn = document.getElementById('convert-btn');
             const copyBtn = document.getElementById('copy-btn');
             const clearBtn = document.getElementById('clear-btn');
+            const downloadBtn = document.getElementById('download-btn');
             const selectAllBtn = document.getElementById('select-all');
             const deselectAllBtn = document.getElementById('deselect-all');
             const keepAsIs = document.getElementById('keep-as-is');
@@ -126,12 +130,12 @@
                     output.value = editorContent;
                     return;
                 }
-                
+
                 // If nothing is checked and "Keep Only Selected Elements" is not checked, keep everything intact
-                const nothingChecked = !keepBold.checked && !keepItalic.checked && !keepUnderline.checked && 
-                                     !keepFonts.checked && !keepColors.checked && !keepMargins.checked && 
+                const nothingChecked = !keepBold.checked && !keepItalic.checked && !keepUnderline.checked &&
+                                     !keepFonts.checked && !keepColors.checked && !keepMargins.checked &&
                                      !keepLinks.checked;
-                
+
                 if (keepOnlySelected.checked) {
                     const tempDiv = document.createElement('div');
                     tempDiv.innerHTML = editorContent;
@@ -172,14 +176,14 @@
                 } else {
                     if (!keepBold.checked) {
                         editorContent = editorContent.replace(/<strong[^>]*>(.*?)<\/strong>/gi, '$1');
-                        editorContent = editorContent.replace(/<b[^>]*>(.*?)<\/b>/gi, '$1');
+                        editorContent = editorContent.replace(/<b\b[^>]*>(.*?)<\/b>/gi, '$1');
                     }
                     if (!keepItalic.checked) {
                         editorContent = editorContent.replace(/<em[^>]*>(.*?)<\/em>/gi, '$1');
-                        editorContent = editorContent.replace(/<i[^>]*>(.*?)<\/i>/gi, '$1');
+                        editorContent = editorContent.replace(/<i\b[^>]*>(.*?)<\/i>/gi, '$1');
                     }
                     if (!keepUnderline.checked) {
-                        editorContent = editorContent.replace(/<u[^>]*>(.*?)<\/u>/gi, '$1');
+                        editorContent = editorContent.replace(/<u\b[^>]*>(.*?)<\/u>/gi, '$1');
                         editorContent = editorContent.replace(/style="[^"]*text-decoration:\s*underline[^"]*"/gi, '');
                     }
                     if (!keepFonts.checked) {
@@ -198,13 +202,32 @@
                         editorContent = editorContent.replace(/<a\b[^>]*>(.*?)<\/a>/gi, '$1');
                     }
                 }
-                
+
                 editorContent = editorContent.replace(/style=""/g, '');
                 editorContent = editorContent.replace(/<[^>]*style="[^"]*"\s*>/g, function(match) {
                     return match.replace(/style="[^"]*"/, '');
                 });
                 output.value = editorContent;
             });
+
+            // Download the converted result as a complete HTML document
+            downloadBtn.addEventListener('click', function() {
+                convertBtn.click(); // use the latest content and checkbox settings
+                const html = '<!DOCTYPE html>\n<html>\n<head>\n<meta charset="UTF-8">\n' +
+                    '<meta name="viewport" content="width=device-width, initial-scale=1.0">\n' +
+                    '<title>Converted document</title>\n</head>\n<body>\n' +
+                    output.value +
+                    '\n</body>\n</html>';
+                const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'converted.html';
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(function() { URL.revokeObjectURL(url); }, 1000);
+            });
+
             copyBtn.addEventListener('click', function() {
                 output.select();
                 document.execCommand('copy');

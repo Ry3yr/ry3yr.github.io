@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>two‑up · one cut, lever over each video · ffmpeg command</title>
+<style>
+  * { box-sizing: border-box; font-family: system-ui, 'Segoe UI', Roboto, monospace; }
+  body {
+    background: #111; color: #eee; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 20px;
+  }
+  .card {
+    background: #1e1e2a; border-radius: 28px; padding: 24px 28px 32px;
+    box-shadow: 0 20px 40px rgba(0,0,0,0.8); max-width: 1200px; width: 100%;
+  }
+  h2 { text-align: center; font-weight: 400; color: #ccc; margin: 0 0 20px; font-size: 1.4rem; }
+
+  .video-stage {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    align-items: stretch;
+  }
+  .video-box {
+    flex: 1 1 0;
+    min-width: 0;
+    background: #0b0b14;
+    border-radius: 18px;
+    padding: 8px;
+    box-shadow: inset 0 2px 8px #00000080;
+    display: flex; flex-direction: column;
+  }
+  /* wrapper around just the video, so the lever is relative to the video box */
+  .video-wrap {
+    position: relative;
+  }
+  .video-wrap video {
+    width: 100%; height: auto; max-height: 60vh;
+    border-radius: 12px; background: black;
+    object-fit: contain; display: block;
+  }
+  .video-label {
+    font-size: 0.8rem; text-align: center; padding: 8px 4px 2px;
+    color: #aaa; font-family: 'Courier New', monospace; word-break: break-all;
+  }
+  .dims {
+    font-size: 0.7rem; text-align: center; color: #6c6c8a;
+    font-family: 'Courier New', monospace; padding-bottom: 4px;
+  }
+
+  /* Lever overlay: one per video, same pct, oriented by mode */
+  .lever-overlay {
+    position: absolute;
+    pointer-events: none;
+    z-index: 10;
+  }
+  .lever-line {
+    position: absolute;
+    background: #ffd966;
+    box-shadow: 0 0 12px #ffd966cc, 0 0 3px #fff;
+  }
+  .lever-handle {
+    position: absolute;
+    width: 24px; height: 24px;
+    background: #ffd966;
+    border-radius: 50%;
+    box-shadow: 0 4px 12px #000000cc, 0 0 0 2px #fff9;
+    border: 1px solid #ffffff80;
+  }
+
+  .lever-slider-wrap { margin-top: 16px; padding: 0 4px; }
+  input[type=range].lever-slider {
+    -webkit-appearance: none; appearance: none;
+    width: 100%; height: 10px;
+    background: #3b3b5c;
+    border-radius: 12px; outline: none;
+    box-shadow: inset 0 1px 5px #000000b0;
+    margin: 0; cursor: pointer;
+  }
+  input[type=range].lever-slider::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 28px; height: 28px;
+    background: #ffd966; border-radius: 50%;
+    box-shadow: 0 4px 10px #000000cc, 0 0 0 2px #fff9;
+    border: 1px solid #ffffff80; cursor: grab;
+  }
+  input[type=range].lever-slider::-moz-range-thumb {
+    width: 28px; height: 28px; background: #ffd966;
+    border-radius: 50%; border: 1px solid #ffffff80;
+    box-shadow: 0 4px 10px #000000cc; cursor: grab;
+  }
+
+  .controls-row {
+    display: flex; align-items: center; justify-content: center;
+    gap: 10px; margin-top: 12px;
+  }
+  .controls-row label {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 0.85rem; color: #ccc; cursor: pointer;
+    background: #202231; padding: 8px 14px; border-radius: 12px;
+    border: 1px solid #3a3a55; user-select: none;
+  }
+  .controls-row input[type=checkbox] {
+    width: 18px; height: 18px; accent-color: #ffd966; cursor: pointer;
+  }
+
+  .lever-value {
+    text-align: center; font-family: 'Courier New', monospace;
+    font-size: 0.9rem; color: #b0b0d0; margin: 8px 0 0;
+  }
+
+  .command-box {
+    margin-top: 24px; background: #0a0a12; border-radius: 20px;
+    padding: 18px 20px; border: 1px solid #2d2d44; overflow-x: auto;
+    white-space: pre-wrap; word-break: break-word;
+    font-family: 'Fira Code', 'Courier New', monospace;
+    font-size: 0.85rem; line-height: 1.5; color: #b3f0b3;
+  }
+
+  .file-pickers {
+    display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;
+    margin-bottom: 18px;
+  }
+  .file-pickers .picker {
+    background: #202231; border-radius: 14px; padding: 10px 16px;
+    color: #ccc; font-size: 0.85rem; cursor: pointer;
+    border: 1px solid #3a3a55; display: flex; flex-direction: column;
+    gap: 4px; min-width: 220px;
+  }
+  .file-pickers input[type=file] { display: none; }
+  .picker .picked { color: #7a7a9a; font-size: 0.75rem; word-break: break-all; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h2>two‑up · one cut, lever over each video · ffmpeg command</h2>
+
+  <div class="file-pickers">
+    <label class="picker">
+      <span>📁 Video 1</span>
+      <input type="file" id="file1" accept="video/mp4,video/*">
+      <span class="picked" id="picked1">no file</span>
+    </label>
+    <label class="picker">
+      <span>📁 Video 2</span>
+      <input type="file" id="file2" accept="video/mp4,video/*">
+      <span class="picked" id="picked2">no file</span>
+    </label>
+  </div>
+
+  <div class="video-stage" id="stage">
+    <div class="video-box">
+      <div class="video-wrap">
+        <video id="v1" controls muted playsinline></video>
+        <div class="lever-overlay" id="leverOverlay1">
+          <div class="lever-line" id="leverLine1"></div>
+          <div class="lever-handle" id="leverHandle1"></div>
+        </div>
+      </div>
+      <div class="video-label" id="label1">video 1</div>
+      <div class="dims" id="dims1">—</div>
+    </div>
+    <div class="video-box">
+      <div class="video-wrap">
+        <video id="v2" controls muted playsinline></video>
+        <div class="lever-overlay" id="leverOverlay2">
+          <div class="lever-line" id="leverLine2"></div>
+          <div class="lever-handle" id="leverHandle2"></div>
+        </div>
+      </div>
+      <div class="video-label" id="label2">video 2</div>
+      <div class="dims" id="dims2">—</div>
+    </div>
+  </div>
+
+  <div class="lever-slider-wrap">
+    <input type="range" class="lever-slider" id="leverSlider" min="0" max="100" value="50" step="0.1">
+  </div>
+
+  <div class="controls-row">
+    <label>
+      <input type="checkbox" id="horizontalToggle">
+      horizontal split (left/right · hstack)
+    </label>
+  </div>
+
+  <div class="lever-value" id="leverValue">—</div>
+
+  <div class="command-box" id="commandBox">load two mp4 files…</div>
+</div>
+
+<script>
+  const v1 = document.getElementById('v1');
+  const v2 = document.getElementById('v2');
+  const file1 = document.getElementById('file1');
+  const file2 = document.getElementById('file2');
+  const picked1 = document.getElementById('picked1');
+  const picked2 = document.getElementById('picked2');
+  const label1 = document.getElementById('label1');
+  const label2 = document.getElementById('label2');
+  const dims1 = document.getElementById('dims1');
+  const dims2 = document.getElementById('dims2');
+
+  const leverOverlay1 = document.getElementById('leverOverlay1');
+  const leverLine1 = document.getElementById('leverLine1');
+  const leverHandle1 = document.getElementById('leverHandle1');
+  const leverOverlay2 = document.getElementById('leverOverlay2');
+  const leverLine2 = document.getElementById('leverLine2');
+  const leverHandle2 = document.getElementById('leverHandle2');
+
+  const leverSlider = document.getElementById('leverSlider');
+  const horizontalToggle = document.getElementById('horizontalToggle');
+  const leverValue = document.getElementById('leverValue');
+  const commandBox = document.getElementById('commandBox');
+
+  let name1 = '', name2 = '';
+  let w1 = 0, h1 = 0, w2 = 0, h2 = 0;
+
+  function loadVideo(videoEl, file, which) {
+    const url = URL.createObjectURL(file);
+    videoEl.src = url;
+    videoEl.load();
+    videoEl.onloadedmetadata = () => {
+      if (which === 1) {
+        w1 = videoEl.videoWidth; h1 = videoEl.videoHeight;
+        dims1.textContent = `${w1}×${h1}`;
+        label1.textContent = file.name;
+      } else {
+        w2 = videoEl.videoWidth; h2 = videoEl.videoHeight;
+        dims2.textContent = `${w2}×${h2}`;
+        label2.textContent = file.name;
+      }
+      updateAll();
+    };
+  }
+
+  file1.addEventListener('change', e => {
+    const f = e.target.files[0]; if (!f) return;
+    name1 = f.name; picked1.textContent = f.name; loadVideo(v1, f, 1);
+  });
+  file2.addEventListener('change', e => {
+    const f = e.target.files[0]; if (!f) return;
+    name2 = f.name; picked2.textContent = f.name; loadVideo(v2, f, 2);
+  });
+
+  function isHorizontal() { return horizontalToggle.checked; }
+
+  // Place one lever overlay (inside its .video-wrap) at pct%, oriented per mode.
+  function renderOneLever(overlay, line, handle, pct, horiz) {
+    if (horiz) {
+      // vertical line at left: pct% of THIS video, spanning this video's height
+      overlay.style.left = pct + '%';
+      overlay.style.top = '0';
+      overlay.style.bottom = '0';
+      overlay.style.width = '0';
+      overlay.style.height = '';
+      overlay.style.right = '';
+      overlay.style.transform = 'translateX(-50%)';
+
+      line.style.left = '-1.5px';
+      line.style.top = '0';
+      line.style.bottom = '0';
+      line.style.width = '3px';
+      line.style.height = '';
+
+      handle.style.left = '0';
+      handle.style.top = '50%';
+      handle.style.transform = 'translate(-50%, -50%)';
+    } else {
+      // horizontal line at top: pct% of THIS video, spanning this video's width
+      overlay.style.left = '0';
+      overlay.style.right = '0';
+      overlay.style.top = pct + '%';
+      overlay.style.bottom = '';
+      overlay.style.width = '';
+      overlay.style.height = '0';
+      overlay.style.transform = 'translateY(-50%)';
+
+      line.style.left = '0';
+      line.style.right = '0';
+      line.style.top = '-1.5px';
+      line.style.height = '3px';
+      line.style.width = '';
+      line.style.bottom = '';
+
+      handle.style.left = '50%';
+      handle.style.top = '0';
+      handle.style.transform = 'translate(-50%, -50%)';
+    }
+  }
+
+  function renderLevers() {
+    const pct = parseFloat(leverSlider.value);
+    const horiz = isHorizontal();
+
+    renderOneLever(leverOverlay1, leverLine1, leverHandle1, pct, horiz);
+    renderOneLever(leverOverlay2, leverLine2, leverHandle2, pct, horiz);
+
+    const a = pct.toFixed(1);
+    const b = (100 - pct).toFixed(1);
+    leverValue.textContent = horiz
+      ? `cut at ${a}% (left ${a}% of each / right ${b}% of each)`
+      : `cut at ${a}% (top ${a}% of each / bottom ${b}% of each)`;
+
+    updateCommand();
+  }
+
+  function updateCommand() {
+    if (!name1 || !name2) {
+      commandBox.textContent = 'load two mp4 files…';
+      return;
+    }
+
+    const cut = parseFloat(leverSlider.value) / 100;
+    const inv = 1 - cut;
+    const horiz = isHorizontal();
+    const outName = name1.replace(/\.mp4$/i, '') + '_output.mp4';
+
+    let filter;
+
+    if (horiz) {
+      // left of video 1 up to cut, right of video 2 from cut → hstack
+      const leftW1 = Math.max(1, Math.round(w1 * cut));
+      const rightW2 = Math.max(1, Math.round(w2 * inv));
+      const rightX = Math.round(w2 * cut);
+
+      const targetH = h1 || 720;
+      const scale1 = (h2 && h2 !== targetH) ? `,scale=-2:${targetH}` : '';
+      const scale2 = (h2 && h2 !== targetH) ? `,scale=-2:${targetH}` : '';
+
+      filter =
+        `[0:v]crop=${leftW1}:ih:0:0${scale1}[left];` +
+        `[1:v]crop=${rightW2}:ih:${rightX}:0${scale2}[right];` +
+        `[left][right]hstack`;
+    } else {
+      // top of video 1 up to cut, bottom of video 2 from cut → vstack
+      const topH1 = Math.max(1, Math.round(h1 * cut));
+      const botH2 = Math.max(1, Math.round(h2 * inv));
+      const bottomY = Math.round(h2 * cut);
+
+      const targetW = w1 || 1280;
+      const scale1 = (w2 && w2 !== targetW) ? `,scale=${targetW}:-2` : '';
+      const scale2 = (w2 && w2 !== targetW) ? `,scale=${targetW}:-2` : '';
+
+      filter =
+        `[0:v]crop=iw:${topH1}:0:0${scale1}[top];` +
+        `[1:v]crop=iw:${botH2}:0:${bottomY}${scale2}[bottom];` +
+        `[top][bottom]vstack`;
+    }
+
+    commandBox.textContent =
+`ffmpeg -i "${name1}" -i "${name2}" -filter_complex "${filter}" -c:a copy "${outName}"`;
+  }
+
+  function updateAll() { renderLevers(); }
+
+  leverSlider.addEventListener('input', renderLevers);
+  horizontalToggle.addEventListener('change', renderLevers);
+  horizontalToggle.addEventListener('click', renderLevers);
+
+  renderLevers();
+</script>
+</body>
+</html>

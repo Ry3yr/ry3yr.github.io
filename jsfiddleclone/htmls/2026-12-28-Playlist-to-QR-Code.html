@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QR Playlist Creator</title>
+<style>
+  :root{color-scheme:dark;--bg:#101318;--panel:#191e26;--line:#333c49;--text:#eef1f5;--mute:#97a3b3;--accent:#ffcf4a;--bad:#ff7a6b}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font:15px/1.5 system-ui,sans-serif;padding:24px}
+  main{max-width:1200px;margin:auto;display:grid;gap:20px}
+  section{background:var(--panel);border-radius:12px;padding:16px;display:grid;gap:12px;min-width:0}
+  h1{font-size:1.8rem;letter-spacing:-.02em}
+  .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+  .btns{display:flex;flex-wrap:wrap;gap:8px}
+  label{display:grid;gap:4px;color:var(--mute);font-size:.85rem;align-content:start;min-width:0}
+  input,select,textarea,.box{width:100%;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px;font:13px/1.5 ui-monospace,monospace}
+  textarea,.box{height:300px;overflow:auto}
+  textarea{white-space:pre;resize:vertical}
+  .box{overflow-wrap:anywhere}
+  button{background:transparent;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px 16px;cursor:pointer;font:inherit}
+  button.main{background:var(--accent);border-color:var(--accent);color:#161200;font-weight:700}
+  button:disabled{opacity:.4;cursor:default}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  meter{width:100%;height:14px}
+  #status{font-weight:600}
+  .bad{color:var(--bad)}
+  #qr{justify-self:center;width:min(100%,420px);image-rendering:pixelated;background:#fff;border-radius:8px}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <h1>QR Playlist Creator</h1>
+
+  <section>
+    <div class="row">
+      <label>YouTube playlist URL<input id="playlistUrl" placeholder="https://www.youtube.com/playlist?list=PL..."></label>
+      <label>YouTube Data API v3 key<input id="apiKey" type="password"></label>
+    </div>
+    <div class="btns">
+      <button id="fetchList">Fetch playlist</button>
+      <button id="fetchTitles">Fetch titles for IDs</button>
+    </div>
+  </section>
+
+  <section>
+    <div class="row">
+      <label>Video IDs or URLs<textarea id="ids" spellcheck="false"></textarea></label>
+      <label>Titles, same order<textarea id="titles" spellcheck="false"></textarea></label>
+      <label>Preview after trimming<div id="preview" class="box"></div></label>
+    </div>
+    <div class="row">
+      <label>Hosted player URL (fixes error 153)<input id="player" placeholder="https://yourname.github.io/qr/player.html"></label>
+      <label>Background image URL<input id="bg"></label>
+      <label>Start video (number, ID or URL)<input id="focus"></label>
+      <label>Titles<select id="mode"><option value="fit">Fit to budget</option><option value="none">Numbers only</option></select></label>
+      <label>Max title length (0 = no limit)<input id="cap" type="number" min="0" value="0"></label>
+      <label>Safety buffer in bytes<input id="buffer" type="number" min="0" value="25"></label>
+    </div>
+    <div><input type="checkbox" id="forward" style="width:auto" checked> <label for="forward" style="display:inline">Auto forward to proper site (15s countdown)</label></div>
+    <meter id="meter" min="0" max="2953" value="0"></meter>
+    <div id="status" role="status"></div>
+    <div class="btns">
+      <button class="main" id="build">Build QR code</button>
+      <button id="copyHtml">Copy HTML</button>
+      <button id="copyUrl">Copy QR URL</button>
+      <button id="clear">Clear</button>
+    </div>
+    <div id="note" role="status"></div>
+  </section>
+
+  <section id="out" hidden>
+    <img id="qr" alt="QR code containing the playlist page">
+    <div class="box" id="code"></div>
+  </section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const MAX = 2953, PREFIX = 'data:text/html;charset=utf-8,';
+const REDIRECT_URL = 'http://ry3yr.github.io/ytqrplayer.html';
+let current = null;
+
+const note = (msg, bad) => { $('note').textContent = msg; $('note').className = bad ? 'bad' : ''; };
+const clean = t => (t || '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
+
+function parseId(line) {
+  const s = line.trim();
+  const m = s.match(/(?:[?&]v=|youtu\.be\/|embed\/|shorts\/)([\w-]{11})/) || s.match(/^(?:.*[\s=\/])?([\w-]{11})$/);
+  return m ? m[1] : null;
+}
+const readIds = () => $('ids').value.split('\n').map(parseId).filter(Boolean);
+
+function readTitles(count) {
+  if (!$('titles').value.trim()) return Array(count).fill('');
+  const lines = $('titles').value.split('\n');
+  while (lines.length > count && !lines[lines.length - 1].trim()) lines.pop();
+  return lines.map(clean);
+}
+
+function focusIndex(ids) {
+  const raw = $('focus').value.trim();
+  if (!raw) return 0;
+  const i = /^\d{1,4}$/.test(raw) ? raw - 1 : ids.indexOf(parseId(raw));
+  return i >= 0 && i < ids.length ? i : -1;
+}
+
+/* 15s countdown + redirect. Fragment is built at runtime from V and T,
+   which are already embedded once for the OG list. */
+function forwardScript() {
+  return `
+;if(location.protocol==="data:"&&window===top){
+var R=${JSON.stringify(REDIRECT_URL)};
+var H="#"+V+"|"+encodeURIComponent(T.join("~"));
+var n=15,d=document.createElement("div");
+d.style="width:100%;color:#fff;background:#000c;padding:8px;font:14px system-ui,sans-serif";
+document.body.prepend(d);
+var k=setInterval(function(){
+d.textContent="Moving to the player in "+n+"s";
+if(n--)return;
+clearInterval(k);
+location.replace(R+H)
+},1000)}`;
+}
+
+function buildHtml(ids, titles, bg, start) {
+  const js = s => JSON.stringify(s).replace(/</g, '\\x3c');
+  const image = bg.replace(/["'()\\<>\s]/g, c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0'));
+  const style = bg ? `#000 url('${image}') center/cover fixed` : '#111';
+  const names = titles.map(t => t.replace(/~/g, '-')).join('~').replace(/~+$/, '');
+  const fwd = $('forward').checked ? forwardScript() : '';
+  return `<body style="margin:0;background:${style};font:14px sans-serif;display:flex;flex-wrap:wrap;gap:8px;padding:8px">
+<iframe id=p style="border:0;flex:3 300px;height:400px" allowfullscreen src="https://www.youtube.com/embed/${ids[start]}"></iframe>
+<div id=l style="flex:1 200px;overflow:auto;max-height:400px;background:#000a"></div>
+<script>
+var V=${js(ids.join(''))},T=${js(names)}.split("~");
+l.innerHTML=V.match(/.{11}/g).map((x,i)=>\`<a href=# onclick="p.src='https://www.youtube.com/embed/\${x}';return false" style="display:block;padding:6px;color:#9cf">\${T[i]||i+1}</a>\`).join("")${fwd}
+<\/script>`;
+}
+
+/* Fair trim: one shared length limit, so only the longest titles are cut.
+   Spare bytes then go out one character at a time, top to bottom. */
+function fit(ids, rawTitles, bg, start, budget, cap) {
+  const chars = rawTitles.map(t => cap > 0 ? Array.from(t).slice(0, cap) : Array.from(t));
+  const cut = (i, n) => chars[i].slice(0, n).join('').trimEnd();
+  const make = titles => {
+    const html = buildHtml(ids, titles, bg, start);
+    const player = $('player').value.trim().split('#')[0];
+    const url = player
+      ? player + '#' + new URLSearchParams({ s: start, b: bg, v: ids.join(''), t: titles.map(t => t.replace(/\*/g, '·')).join('*').replace(/\*+$/, '') })
+      : PREFIX + encodeURIComponent(html);
+    return { titles, html, url, bytes: url.length };
+  };
+  let lo = 0, hi = Math.max(0, ...chars.map(c => c.length));
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (make(chars.map((_, i) => cut(i, mid))).bytes <= budget) lo = mid;
+    else hi = mid - 1;
+  }
+  let best = make(chars.map((_, i) => cut(i, lo)));
+  chars.forEach((c, i) => {
+    if (c.length <= lo) return;
+    const titles = best.titles.slice();
+    titles[i] = cut(i, lo + 1);
+    const next = make(titles);
+    if (next.bytes <= budget) best = next;
+  });
+  return best;
+}
+
+function refresh() {
+  current = null;
+  $('out').hidden = true;
+  $('preview').textContent = '';
+  $('meter').value = 0;
+  const fail = msg => { $('status').textContent = msg; $('status').className = msg ? 'bad' : ''; setButtons(); };
+
+  const ids = readIds();
+  if (!ids.length) return fail('');
+  const titles = readTitles(ids.length);
+  if (titles.length !== ids.length) return fail(`${ids.length} IDs but ${titles.length} title lines. Make them match, or empty the titles box.`);
+  const start = focusIndex(ids);
+  if (start < 0) return fail('Start video is not in the list.');
+
+  const budget = MAX - Math.max(0, +$('buffer').value || 0);
+  const names = $('mode').value === 'none' ? ids.map(() => '') : titles;
+  const result = fit(ids, names, $('bg').value.trim(), start, budget, +$('cap').value || 0);
+
+  result.titles.forEach((t, i) => {
+    const row = document.createElement('div');
+    row.textContent = `${i + 1}. ${t || '(number only)'}`;
+    $('preview').append(row);
+  });
+
+  const ok = result.bytes <= budget;
+  const named = result.titles.filter(Boolean).length;
+  $('meter').max = budget;
+  $('meter').value = result.bytes;
+  $('status').textContent = ok
+    ? `${ids.length} videos, ${named} with names. ${result.bytes} of ${budget} bytes used.`
+    : `${result.bytes - budget} bytes too big even without names. Remove videos or shorten the image URL.`;
+  $('status').className = ok ? '' : 'bad';
+  if (ok) current = result;
+  setButtons();
+}
+
+function setButtons() {
+  ['build', 'copyHtml', 'copyUrl'].forEach(id => $(id).disabled = !current);
+}
+
+async function api(path, params) {
+  const res = await fetch(`https://www.googleapis.com/youtube/v3/${path}?` + new URLSearchParams(params));
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error?.message || 'API error ' + res.status);
+  return data;
+}
+
+async function run(button, task) {
+  const key = $('apiKey').value.trim();
+  if (!key) return note('Enter your API key first.', true);
+  button.disabled = true;
+  note('Fetching...');
+  try { note(await task(key)); refresh(); }
+  catch (e) { note('Fetch failed: ' + e.message, true); }
+  button.disabled = false;
+}
+
+const fetchList = () => run($('fetchList'), async key => {
+  const url = $('playlistUrl').value.trim();
+  const playlistId = url.match(/[?&]list=([\w-]+)/)?.[1] || url;
+  if (!playlistId) throw new Error('enter a playlist URL');
+  const items = [];
+  let pageToken = '';
+  do {
+    const data = await api('playlistItems', { part: 'snippet', playlistId, maxResults: 50, pageToken, key });
+    items.push(...data.items);
+    pageToken = data.nextPageToken;
+  } while (pageToken && items.length < 1000);
+  if (!items.length) throw new Error('the playlist is empty');
+  $('ids').value = items.map(i => i.snippet.resourceId.videoId).join('\n');
+  $('titles').value = items.map(i => clean(i.snippet.title)).join('\n');
+  return `Fetched ${items.length} videos.`;
+});
+
+$('fetchList').onclick = fetchList;
+$('fetchTitles').onclick = () => run($('fetchTitles'), async key => {
+  const ids = readIds(), found = new Map();
+  if (!ids.length) throw new Error('add some IDs first');
+  for (let i = 0; i < ids.length; i += 50) {
+    const data = await api('videos', { part: 'snippet', id: ids.slice(i, i + 50).join(','), key });
+    data.items.forEach(v => found.set(v.id, clean(v.snippet.title)));
+  }
+  $('titles').value = ids.map(id => found.get(id) || '').join('\n');
+  return `Found ${found.size} titles.`;
+});
+
+$('build').onclick = () => {
+  $('out').hidden = false;
+  $('code').textContent = $('player').value.trim() ? current.url : current.html;
+  try {
+    const qr = qrcode(0, 'L');
+    qr.addData(current.url, 'Byte');
+    qr.make();
+    $('qr').src = qr.createDataURL(4, 16);
+    $('qr').hidden = false;
+    note('QR code built. Right-click or long-press it to save.');
+  } catch (e) {
+    $('qr').hidden = true;
+    note('Could not draw the QR code. Copy the data URL instead.', true);
+  }
+};
+
+const copy = async (text, what) => {
+  try { await navigator.clipboard.writeText(text); note(what + ' copied.'); }
+  catch { note('Copy was blocked by the browser.', true); }
+};
+$('copyHtml').onclick = () => copy(current.html, 'HTML');
+$('copyUrl').onclick = () => copy(current.url, 'URL');
+$('clear').onclick = () => {
+  ['ids', 'titles', 'bg', 'focus'].forEach(id => $(id).value = '');
+  note('');
+  refresh();
+};
+['ids', 'titles', 'bg', 'focus', 'mode', 'cap', 'buffer', 'player', 'forward'].forEach(id => $(id).addEventListener('input', refresh));
+
+const q = new URLSearchParams(location.search);
+[['url', 'playlistUrl'], ['apikey', 'apiKey'], ['img', 'bg'], ['focus', 'focus'], ['player', 'player']]
+  .forEach(([param, id]) => { if (q.get(param)) $(id).value = q.get(param); });
+refresh();
+if (q.get('url') && q.get('apikey')) fetchList();
+</script>
+</body>
+</html>
+
+<details><summary>Player Source</summary>
+<iframe src="data:text/html;base64,CjwhRE9DVFlQRSBodG1sPgo8aHRtbCBsYW5nPSJlbiI+CjxoZWFkPgo8bWV0YSBjaGFyc2V0PSJVVEYtOCI+CjxtZXRhIG5hbWU9InZpZXdwb3J0IiBjb250ZW50PSJ3aWR0aD1kZXZpY2Utd2lkdGgsIGluaXRpYWwtc2NhbGU9MSI+CjxtZXRhIG5hbWU9InJlZmVycmVyIiBjb250ZW50PSJzdHJpY3Qtb3JpZ2luLXdoZW4tY3Jvc3Mtb3JpZ2luIj4KPHRpdGxlPlBsYXlsaXN0PC90aXRsZT4KPHN0eWxlPgogIDpyb290e2NvbG9yLXNjaGVtZTpkYXJrfQogICp7Ym94LXNpemluZzpib3JkZXItYm94O21hcmdpbjowO3BhZGRpbmc6MH0KICBodG1sLGJvZHl7aGVpZ2h0OjEwMCV9CiAgYm9keXsKICAgIGJhY2tncm91bmQ6IzBkMTAxNDsKICAgIGNvbG9yOiNlZWYxZjU7CiAgICBmb250OjE1cHgvMS41IHN5c3RlbS11aSxzYW5zLXNlcmlmOwogICAgZGlzcGxheTpmbGV4OwogICAgZmxleC13cmFwOndyYXA7CiAgICBnYXA6MTBweDsKICAgIHBhZGRpbmc6MTBweDsKICAgIG1pbi1oZWlnaHQ6MTAwJTsKICB9CiAgI3BsYXllcnsKICAgIGJvcmRlcjowOwogICAgZmxleDozIDEgMzIwcHg7CiAgICBtaW4taGVpZ2h0OjI0MHB4OwogICAgaGVpZ2h0Om1pbig2MHZoLDQ4MHB4KTsKICAgIGJvcmRlci1yYWRpdXM6MTBweDsKICAgIGJhY2tncm91bmQ6IzAwMDsKICAgIGJveC1zaGFkb3c6MCA0cHggMjRweCAjMDAwODsKICB9CiAgI2xpc3R7CiAgICBmbGV4OjEgMSAyMjBweDsKICAgIG92ZXJmbG93OmF1dG87CiAgICBtYXgtaGVpZ2h0Om1pbig2MHZoLDQ4MHB4KTsKICAgIGJhY2tncm91bmQ6IzAwMDk7CiAgICBib3JkZXI6MXB4IHNvbGlkICMyNjMwNDA7CiAgICBib3JkZXItcmFkaXVzOjEwcHg7CiAgICBwYWRkaW5nOjZweDsKICB9CiAgI2xpc3QgYXsKICAgIGRpc3BsYXk6YmxvY2s7CiAgICBwYWRkaW5nOjhweCAxMHB4OwogICAgY29sb3I6IzljY2ZmZjsKICAgIHRleHQtZGVjb3JhdGlvbjpub25lOwogICAgYm9yZGVyLXJhZGl1czo2cHg7CiAgICBvdmVyZmxvdy13cmFwOmFueXdoZXJlOwogICAgZm9udC1zaXplOjE0cHg7CiAgfQogICNsaXN0IGE6aG92ZXIsI2xpc3QgYTpmb2N1cy12aXNpYmxlewogICAgYmFja2dyb3VuZDojMWIyNTMyOwogICAgY29sb3I6I2ZmZjsKICAgIG91dGxpbmU6bm9uZTsKICB9CiAgI2xpc3QgYS5hY3RpdmV7CiAgICBiYWNrZ3JvdW5kOiNmZmNmNGE7CiAgICBjb2xvcjojMTYxMjAwOwogICAgZm9udC13ZWlnaHQ6NzAwOwogIH0KICAjZW1wdHl7CiAgICBkaXNwbGF5Om5vbmU7CiAgICBwYWRkaW5nOjI0cHg7CiAgICBjb2xvcjojOTdhM2IzOwogICAgdGV4dC1hbGlnbjpjZW50ZXI7CiAgICB3aWR0aDoxMDAlOwogIH0KICAjZW1wdHkgY29kZXsKICAgIGRpc3BsYXk6aW5saW5lLWJsb2NrOwogICAgbWFyZ2luLXRvcDo4cHg7CiAgICBwYWRkaW5nOjZweCAxMHB4OwogICAgYmFja2dyb3VuZDojMWIyNTMyOwogICAgYm9yZGVyLXJhZGl1czo2cHg7CiAgICBjb2xvcjojOWNjZmZmOwogICAgZm9udC1zaXplOjEzcHg7CiAgICBvdmVyZmxvdy13cmFwOmFueXdoZXJlOwogIH0KPC9zdHlsZT4KPC9oZWFkPgo8Ym9keT4KPGlmcmFtZSBpZD0icGxheWVyIiBhbGxvd2Z1bGxzY3JlZW4KICAgICAgICBhbGxvdz0iYWNjZWxlcm9tZXRlcjsgYXV0b3BsYXk7IGNsaXBib2FyZC13cml0ZTsgZW5jcnlwdGVkLW1lZGlhOyBneXJvc2NvcGU7IHBpY3R1cmUtaW4tcGljdHVyZSIKICAgICAgICByZWZlcnJlcnBvbGljeT0ic3RyaWN0LW9yaWdpbi13aGVuLWNyb3NzLW9yaWdpbiI+PC9pZnJhbWU+CjxkaXYgaWQ9Imxpc3QiIHJvbGU9Imxpc3QiPjwvZGl2Pgo8ZGl2IGlkPSJlbXB0eSI+CiAgTm8gcGxheWxpc3QgZGF0YSBpbiB0aGUgbGluay4KICA8YnI+RXhwZWN0ZWQgZm9ybWF0OgogIDxjb2RlPiNWSURFT0lEU3xUaXRsZX5UaXRsZX5UaXRsZTwvY29kZT4KPC9kaXY+Cgo8c2NyaXB0PgooZnVuY3Rpb24gKCkgewogIGNvbnN0IFlUID0gJ2h0dHBzOi8vd3d3LnlvdXR1YmUuY29tL2VtYmVkLyc7CiAgY29uc3QgSURfUkUgPSAvXltcdy1dezExfSQvOwoKICBjb25zdCBwbGF5ZXIgPSBkb2N1bWVudC5nZXRFbGVtZW50QnlJZCgncGxheWVyJyk7CiAgY29uc3QgbGlzdCAgID0gZG9jdW1lbnQuZ2V0RWxlbWVudEJ5SWQoJ2xpc3QnKTsKICBjb25zdCBlbXB0eSAgPSBkb2N1bWVudC5nZXRFbGVtZW50QnlJZCgnZW1wdHknKTsKCiAgLy8gRnJhZ21lbnQgb25seTogIiNJRFN8dGl0bGVzIiDigJQgaWRzIGFyZSBjb25jYXRlbmF0ZWQgMTEtY2hhciBncm91cHMuCiAgY29uc3QgcmF3ID0gbG9jYXRpb24uaGFzaC5yZXBsYWNlKC9eIy8sICcnKTsKICBpZiAoIXJhdykgcmV0dXJuIHNob3dFbXB0eSgpOwoKICAvLyBTcGxpdCBvbiB0aGUgZmlyc3QgInwiLiBFdmVyeXRoaW5nIGFmdGVyIGl0IGlzIHRoZSB0aXRsZSBsaXN0LgogIGNvbnN0IHNlcCA9IHJhdy5pbmRleE9mKCd8Jyk7CiAgY29uc3QgaWRQYXJ0ICA9IGRlY29kZVVSSUNvbXBvbmVudChzZXAgPj0gMCA/IHJhdy5zbGljZSgwLCBzZXApIDogcmF3KTsKICBjb25zdCB0aXRsZVBhcnQgPSBzZXAgPj0gMCA/IGRlY29kZVVSSUNvbXBvbmVudChyYXcuc2xpY2Uoc2VwICsgMSkpIDogJyc7CgogIC8vIElEczogMTEgY2hhcnMgZWFjaCwgY29uY2F0ZW5hdGVkLiBBY2NlcHQgZWl0aGVyIGNvbmNhdGVuYXRlZCBvciBjb21tYS9zcGFjZSBzZXBhcmF0ZWQuCiAgbGV0IGlkczsKICBpZiAoL15bXHctXXsxMX0oW1x3LV17MTF9KSokLy50ZXN0KGlkUGFydCkpIHsKICAgIGlkcyA9IGlkUGFydC5tYXRjaCgvLnsxMX0vZykgfHwgW107CiAgfSBlbHNlIHsKICAgIGlkcyA9IGlkUGFydC5zcGxpdCgvW1xzLF0rLykuZmlsdGVyKEJvb2xlYW4pOwogIH0KICBpZHMgPSBpZHMuZmlsdGVyKGlkID0+IElEX1JFLnRlc3QoaWQpKTsKICBpZiAoIWlkcy5sZW5ndGgpIHJldHVybiBzaG93RW1wdHkoKTsKCiAgY29uc3QgdGl0bGVzID0gdGl0bGVQYXJ0ID8gdGl0bGVQYXJ0LnNwbGl0KCd+JykubWFwKHQgPT4gdC50cmltKCkpIDogW107CgogIGZ1bmN0aW9uIHNob3dFbXB0eSgpIHsKICAgIHBsYXllci5zdHlsZS5kaXNwbGF5ID0gJ25vbmUnOwogICAgbGlzdC5zdHlsZS5kaXNwbGF5ID0gJ25vbmUnOwogICAgZW1wdHkuc3R5bGUuZGlzcGxheSA9ICdibG9jayc7CiAgfQoKICBmdW5jdGlvbiBzZWxlY3QoaW5kZXgsIHB1c2gpIHsKICAgIGNvbnN0IGlkID0gaWRzW2luZGV4XTsKICAgIGlmICghaWQpIHJldHVybjsKICAgIHBsYXllci5zcmMgPSBZVCArIGlkICsgJz9yZWw9MCZtb2Rlc3RicmFuZGluZz0xJzsKICAgIFsuLi5saXN0LmNoaWxkcmVuXS5mb3JFYWNoKChhLCBpKSA9PiBhLmNsYXNzTGlzdC50b2dnbGUoJ2FjdGl2ZScsIGkgPT09IGluZGV4KSk7CiAgICBpZiAocHVzaCkgaGlzdG9yeS5yZXBsYWNlU3RhdGUobnVsbCwgJycsICcjJyArIHJhdyk7IC8vIGtlZXAgZnJhZ21lbnQgc3RhYmxlCiAgfQoKICBpZHMuZm9yRWFjaCgoaWQsIGkpID0+IHsKICAgIGNvbnN0IGEgPSBkb2N1bWVudC5jcmVhdGVFbGVtZW50KCdhJyk7CiAgICBhLmhyZWYgPSAnIyc7CiAgICBhLnNldEF0dHJpYnV0ZSgncm9sZScsICdsaXN0aXRlbScpOwogICAgYS50ZXh0Q29udGVudCA9IHRpdGxlc1tpXSB8fCAoJ1ZpZGVvICcgKyAoaSArIDEpKTsKICAgIGEuYWRkRXZlbnRMaXN0ZW5lcignY2xpY2snLCBlID0+IHsKICAgICAgZS5wcmV2ZW50RGVmYXVsdCgpOwogICAgICBzZWxlY3QoaSwgdHJ1ZSk7CiAgICB9KTsKICAgIGxpc3QuYXBwZW5kQ2hpbGQoYSk7CiAgfSk7CgogIC8vIFN0YXJ0IGF0IHZpZGVvIDEuIChUaGUgZ2VuZXJhdG9yIGNhbiBhbHNvIGVuY29kZSBhIHN0YXJ0IGluZGV4IGluIHRoZQogIC8vIGZyYWdtZW50IGlmIHlvdSB3YW50IOKAlCBjdXJyZW50bHkgYWx3YXlzIDAuKQogIHNlbGVjdCgwLCBmYWxzZSk7Cn0pKCk7Cjwvc2NyaXB0Pgo8L2JvZHk+CjwvaHRtbD4=" style="width:100%; height:300px; border:1px solid #ccc; border-radius:12px;" title="Base64 embedded page"></iframe>
+</details>
